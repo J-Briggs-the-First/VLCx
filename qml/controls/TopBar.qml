@@ -30,18 +30,18 @@ Rectangle {
         anchors.rightMargin: 8
         spacing: 6
 
-        // App mark: an accent tile with the name. Not the VideoLAN cone (guardrails/07).
-        Rectangle {
-            width: 18; height: 18
-            radius: Theme.radiusSm
-            color: Theme.accent
-            Label {
-                anchors.centerIn: parent
-                text: "x"
-                color: Theme.video
-                font.pixelSize: 12
-                font.bold: true
-            }
+        // App mark: VLCx's own cone (resources/branding, drawn by tools/make-icons.py; guardrails/07).
+        Image {
+            objectName: "appMark"
+            source: "qrc:/qt/qml/VLCx/resources/branding/vlcx-64.png"
+            sourceSize: Qt.size(64, 64)
+            Layout.preferredWidth: 20
+            Layout.preferredHeight: 20
+            Layout.alignment: Qt.AlignVCenter
+            Layout.leftMargin: 2
+            smooth: true
+            mipmap: true
+            Accessible.name: "VLCx"
         }
 
         IconButton {

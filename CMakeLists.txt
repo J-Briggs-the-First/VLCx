@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.8.0
+    VERSION 0.9.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -110,6 +110,9 @@ qt_add_qml_module(vlcx
         qml/settings/SettingRow.qml
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutsDialog.qml
+    RESOURCES
+        resources/branding/vlcx-64.png     # top bar and About (tools/make-icons.py)
+        resources/branding/vlcx-256.png    # window and taskbar icon
 )
 
 target_compile_definitions(vlcx PRIVATE VLCX_VERSION="${PROJECT_VERSION}")
@@ -123,8 +126,28 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(vlcx PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# ---- Install (INSTALL.md): one binary (QML is compiled in), plus desktop integration.
+# The app ID matches QGuiApplication::setDesktopFileName in src/main.cpp.
 include(GNUInstallDirs)
+set(VLCX_APP_ID "org.vlcx.VLCx")
 install(TARGETS vlcx RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(UNIX AND NOT APPLE)
+    install(FILES packaging/linux/${VLCX_APP_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES packaging/linux/${VLCX_APP_ID}.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+    foreach(size 16 22 24 32 48 64 128 256 512)
+        install(FILES resources/branding/hicolor/${size}x${size}/apps/vlcx.png
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+                RENAME ${VLCX_APP_ID}.png)
+    endforeach()
+    install(FILES resources/branding/vlcx.svg
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps RENAME ${VLCX_APP_ID}.svg)
+    install(FILES resources/branding/vlcx-symbolic.svg
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/symbolic/apps RENAME ${VLCX_APP_ID}-symbolic.svg)
+    install(FILES README.md INSTALL.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+endif()
 
-enable_testing()
-add_subdirectory(tests)
+option(VLCX_BUILD_TESTS "Build the test suites (needs ffmpeg at test time)" ON)
+if(VLCX_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

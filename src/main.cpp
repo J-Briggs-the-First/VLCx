@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -47,7 +48,8 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("VLCx"));
     QGuiApplication::setOrganizationName(QStringLiteral("VLCx"));
     QGuiApplication::setApplicationVersion(QStringLiteral(VLCX_VERSION));
-    QGuiApplication::setDesktopFileName(QStringLiteral("org.vlcx.VLCx"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("org.vlcx.VLCx"));   // matches the installed .desktop file
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/VLCx/resources/branding/vlcx-256.png")));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QCommandLineParser parser;

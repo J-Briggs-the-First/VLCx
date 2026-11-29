@@ -1,10 +1,14 @@
+<p align="center"><img src="resources/branding/vlcx.svg" width="112" alt="VLCx cone"></p>
+
 # VLCx
 
 **A modern interface for the VLC engine: everything VLC can do, easy to find.**
 
+**Install it:** see [INSTALL.md](INSTALL.md). On Ubuntu 24.04 it's one package command, then `tools/install.sh`, and VLCx is in your applications menu.
+
 VLCx is a new desktop front-end built on **libVLC**, the playback engine inside VLC media player. Because it uses VLC's own engine, it plays exactly what VLC plays. The difference is the interface: VLCx replaces VLC's dense menus and cockpit-style preferences with a quiet, modern UI that keeps VLC's personality (the orange accent, rectangular controls, and the play button on the left).
 
-> VLCx is an independent project. It is **not affiliated with or endorsed by VideoLAN**. "VLC" and the cone logo are VideoLAN trademarks.
+> VLCx is an independent project. It is **not affiliated with or endorsed by VideoLAN**. "VLC" and the cone logo are VideoLAN trademarks. VLCx's cone icon is its own drawing, a nod to VLC (see [guardrails/07](guardrails/07-legal-privacy-a11y.md#trademarks)).
 
 ## Where the idea comes from
 
@@ -24,7 +28,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.8.0: player, menus, media sidebar, queue, library, music, network, settings, shortcuts, bookmarks and chapters, seek-bar pictures, subtitle timeline (Linux).** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
+**v0.9.0: a complete Linux player that installs like any other app.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -71,6 +75,11 @@ The redesign in brief:
   - **Subtitle timeline** (Sidebar → Subtitles): each line of the subtitle file is drawn over the sound's waveform. Drag the strip to shift every line, or press *This line starts now* when you hear one begin.
   - **Sound waveform on the seek bar:** for music or for everything (Settings → Interface, or Sidebar → Playback); off by default.
 
+- **Install and identity** (phase 7):
+  - **Installs like any other app** ([INSTALL.md](INSTALL.md)): an applications-menu entry, *Open with* for video and music files, a `vlcx` command and a clean uninstall, without sudo.
+  - **VLCx's own cone:** an original, flat traffic cone in VLC's orange, made for every size and platform (app icon, favicon, Windows, macOS, Android), shown in the top bar and About.
+  - **Portable AppImage** recipe (`tools/package-appimage.sh`).
+
 Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 
 ## Tech stack
@@ -93,6 +102,8 @@ Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin
 Video frames are decoded by libVLC into a buffer and drawn as a texture in the Qt Quick scene ([`src/engine/VideoSurface.cpp`](src/engine/VideoSurface.cpp)). With libVLC 4, this becomes a zero-copy GPU path behind the same QML API.
 
 ## Build and run (Linux)
+
+To *use* VLCx, follow [INSTALL.md](INSTALL.md). This section is for working on it.
 
 Tested on **Ubuntu 24.04** (Qt 6.4.2, libVLC 3.0.20) on X11.
 
@@ -229,12 +240,17 @@ src/util/     small pure helpers (unit-tested)
 qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/, library/, queue/, settings/
 tests/        QtTest suites run by ctest
 guardrails/   the rules every change must follow
-docs/         redesign brief and design notes
+docs/         redesign brief, roadmap (docs/roadmap.md) and design notes
+resources/    branding/: the VLCx cone (SVG, PNG sizes, .ico, .icns, favicons, Android) from tools/make-icons.py
+packaging/    linux/: desktop entry and AppStream metainfo
+tools/        install.sh, package-appimage.sh, make-icons.py, ui-check.sh (+ .vxs)
 changelog/    dated change logs
 assets/       Figma reference exports (CC BY 4.0), not shipped
 ```
 
 ## Roadmap
+
+The full plan, with approach, risks and "done when" for each phase, is in [docs/roadmap.md](docs/roadmap.md).
 
 | Phase | Scope | Brief |
 |---|---|---|
@@ -245,7 +261,14 @@ assets/       Figma reference exports (CC BY 4.0), not shipped
 | 4b ✓ | Music by album / artist / genre, network discovery (UPnP, SMB), library file watching | §6 |
 | 5 ✓ | Settings window (13 categories), keyboard-shortcuts dialog, accent and theme, privacy switches | §9 |
 | 6 ✓ | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |
-| 7 | libVLC 4 GPU render path; Flatpak and AppImage; Windows and macOS | — |
+| 7 ✓ | Install on Linux (menu entry, icons, uninstall), VLCx cone icon set, AppImage recipe | — |
+| 0 | Before going public: licence, CI, trademark review with VideoLAN, translations | — |
+| 8 | libVLC 4 engine: zero-copy GPU video, recording, native thumbnails | §2, §3 |
+| 9 | Flatpak (Flathub) and distribution packages (.deb, COPR, AUR) | — |
+| 10 | Windows (MSI, media keys, taskbar controls), then macOS | — |
+| 11 | Android: Qt for Android + libVLC, touch gestures, bottom sheets, MediaSession | §10 |
+| 12 | Web: project site, VLCx Remote (phone browser controls the desktop app); in-browser player as research | — |
+| later | Onboarding, layout editor and profiles, OpenSubtitles (opt-in), disc menus | §4, §10 |
 
 ## Contributing
 

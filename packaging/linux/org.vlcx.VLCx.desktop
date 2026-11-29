@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=VLCx
+GenericName=Media Player
+Comment=Play videos and music with a modern interface for the VLC engine
+Exec=vlcx %U
+Icon=org.vlcx.VLCx
+Terminal=false
+StartupNotify=true
+StartupWMClass=vlcx
+Categories=AudioVideo;Player;Video;Audio;
+Keywords=video;movie;music;player;media;subtitles;playlist;library;vlc;
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/mpeg;video/ogg;video/x-flv;video/mp2t;video/3gpp;audio/mpeg;audio/mp4;audio/aac;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-wav;audio/x-matroska;audio/webm;audio/x-mpegurl;application/x-mpegurl;audio/x-scpls;application/vnd.apple.mpegurl;
+Actions=library;
+
+[Desktop Action library]
+Name=Open the library
+Exec=vlcx --panel library

@@ -354,3 +354,21 @@ move 420 702
 wait 600
 shot 37-waveform-music
 eval AppSettings.set("interface_waveform", "off")
+
+# ---------------------------------------------------------------------------------------------
+log 14. The VLCx cone: top bar and About (via the "⋯" menu)
+key Esc
+wait 300
+move 46 16
+wait 400
+click 46 16
+wait 500
+expect moreMenu.opened
+eval moreMenu.close()
+eval showAbout()
+wait 700
+expect aboutDialog.opened
+shot 38-about-cone
+key Esc
+wait 400
+expect !aboutDialog.opened

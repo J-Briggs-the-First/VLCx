@@ -1,8 +1,8 @@
-# VLCx: progress preview (v0.8.0)
+# VLCx: progress preview (v0.9.0)
 
 These screenshots were taken from the real app by [`tools/ui-check.sh`](../tools/ui-check.sh). The script builds a demo library (a show with eight episodes, a film, two music albums and a clip with two audio and two subtitle tracks), then drives VLCx on a virtual X11 display with real keyboard and mouse input: clicks, right-clicks, hover, drags and hotkeys. It checks the app's state after each step and saves a screenshot.
 
-**Result: 76 of 76 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
+**Result: 79 of 79 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
 
 To run it yourself:
 
@@ -32,6 +32,8 @@ The script never touches your own settings, library or speakers. The design refe
 | Settings | Ctrl+P opens the Settings window on General. Clicking *Light* switches the whole app to the light theme and the blue swatch changes the accent. Clicking *Controls* changes the page, *Advanced options* opens, and typing "subtitle" in the search finds the settings on every page. Esc closes it. |
 | Bookmarks and chapters | Ctrl+B adds "Bookmark 1" at 0:03 and it shows as a tick on the seek bar. Pointing at the seek bar shows a picture of that moment with its time and chapter ("The redesign"); clicking there seeks into that chapter. Shift+N and Shift+P move between chapters. Sidebar → Playback lists the three chapters and the bookmark; clicking the bookmark jumps back to 0:03. |
 | Subtitle timeline and waveform | Sidebar → Subtitles shows the subtitle file's lines over the sound (the demo's sound comes in bursts exactly where the lines are). Dragging the strip 100 px to the right delays every line by about 2.6 s. A music track shows its waveform on the seek bar. |
+| Identity | The top bar shows the VLCx cone. The "⋯" menu opens, and About shows the cone, version 0.9.0, the design credit and the trademark note. |
+| Install (outside the check) | `tools/install.sh --prefix <scratch>` installs the binary, menu entry, icons and metainfo; the installed `vlcx` runs on its own; `--uninstall` removes it all. |
 | Shortcuts | F1 opens the Keyboard shortcuts dialog. Searching "mute", clicking Mute's key and pressing U remaps it. Pressing S (used by Stop) shows the conflict bar instead of taking it. After closing the dialog, **U mutes** and the menus show U; resetting brings back M. |
 
 ### 🟡 Built and covered by automated tests, but not checked against real hardware or services here
@@ -48,8 +50,13 @@ The script never touches your own settings, library or speakers. The design refe
 
 | Phase | Scope |
 |---|---|
-| 7 | libVLC 4 (zero-copy GPU video, **recording**), Flatpak/AppImage, Windows/macOS |
+| 0 | Licence, CI, trademark review with VideoLAN, translations (before any public release) |
+| 8 | libVLC 4 (zero-copy GPU video, **recording**) |
+| 9 | Flatpak and distribution packages (the AppImage recipe exists but hasn't been built yet) |
+| 10–12 | Windows (then macOS), Android, Web (site and VLCx Remote) |
 | Later | Onboarding, drag-and-drop layout editor and profiles (brief §10) |
+
+Plans and "done when" for each: [docs/roadmap.md](../docs/roadmap.md).
 
 **Not possible with libVLC 3:** recording, reverse playback, and changing subtitle speed or duration during playback. These are shown disabled or left out, and recorded in the [parity matrix](../guardrails/02-feature-parity.md).
 
@@ -119,4 +126,4 @@ The script never touches your own settings, library or speakers. The design refe
 | ![Bookmark added](screens/31-bookmark-added.jpg) **Ctrl+B** adds a bookmark instantly | ![Seek preview](screens/32-seek-preview.jpg) **Pointing at the seek bar:** a picture of that moment, its time and chapter; chapters are gaps in the bar, the bookmark an accent tick |
 | ![Chapter OSD](screens/33-chapter-osd.jpg) **Shift+N** jumps to the next chapter | ![Sidebar bookmarks](screens/34-sidebar-bookmarks.jpg) **Sidebar → Playback:** chapters (the playing one highlighted) and bookmarks |
 | ![Subtitle timeline](screens/35-subtitle-timeline.jpg) **Subtitle timeline:** each line over the sound; here they line up | ![Timeline dragged](screens/36-timeline-dragged.jpg) After **dragging** the strip: every line 2.6 s later, out of step with the sound |
-| ![Music waveform](screens/37-waveform-music.jpg) **Sound waveform** on the seek bar for music | |
+| ![Music waveform](screens/37-waveform-music.jpg) **Sound waveform** on the seek bar for music | ![About](screens/38-about-cone.jpg) **About** with VLCx's own cone (also in the top bar, the menu and the taskbar) |

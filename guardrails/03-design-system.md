@@ -54,6 +54,26 @@ These tokens were sampled from the Figma exports in [`assets/`](../assets) (Juxt
 - **Two-tone** (grey outline plus orange fill detail) only in menus and lists where the icon is a label, not a button (`right-click menu.png`).
 - Stroke style: 1.5 px at 20 px, square caps, slightly rounded joins. Icons are **original SVG path data** in [`qml/Icons.qml`](../qml/Icons.qml), drawn by `controls/Icon.qml` with Qt Quick Shapes (no SVG plugin needed). Do not copy VideoLAN artwork ([`07`](07-legal-privacy-a11y.md)).
 
+## App mark: the VLCx cone
+
+VLC's identity *is* the orange traffic cone, so VLCx keeps a cone, **drawn fresh** rather than copied:
+- flat, with two facets (lit left, shaded right);
+- a rounded tip and two reflective bands;
+- a slim base in the app's neutral greys;
+- no gradients or outlines.
+
+| Use | File (from `tools/make-icons.py`) |
+|---|---|
+| App icon (Linux hicolor 16–1024 px, scalable SVG) | `resources/branding/hicolor/`, `vlcx.svg` |
+| ≤ 32 px (one band, so it stays readable) | `vlcx-small.svg`, the 16–32 px PNGs |
+| Symbolic (GNOME, monochrome, recoloured by the theme) | `vlcx-symbolic.svg` |
+| In the app: top bar (20 px), About (64 px), window icon | `vlcx-64.png`, `vlcx-256.png` (Qt resources) |
+| Windows, macOS | `vlcx.ico` (16–256), `vlcx.icns` |
+| Web | `web/favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192/512.png`, maskable, `site.webmanifest` |
+| Android | `android/ic_launcher_foreground.png` (108 dp, safe zone), background, round |
+
+Colours: lit `#F7911E`, shade `#DE7410`, bands `#FBF7F1` / `#E4DDD2`, base `#363636` / `#4C4C4C`. These are slightly richer than the UI accent so the icon holds on light docks. Change the icon **only** in `tools/make-icons.py`, then regenerate. Never hand-edit the outputs, and never import VideoLAN's icon files ([`07`](07-legal-privacy-a11y.md#trademarks)).
+
 ## Motion
 
 - Bars fade in 120 ms and out 200 ms. Nothing bounces.

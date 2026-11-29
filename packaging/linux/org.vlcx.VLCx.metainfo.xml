@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: software centres (GNOME Software, KDE Discover, Flathub) read this. -->
+<component type="desktop-application">
+  <id>org.vlcx.VLCx</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>VLCx</name>
+  <summary>A modern interface for the VLC engine</summary>
+  <developer id="org.vlcx">
+    <name>The VLCx contributors</name>
+  </developer>
+  <description>
+    <p>
+      VLCx plays everything VLC plays, with an interface that is easier to find your way around:
+      a thin control bar with a thick seek bar, one tidy right-click menu, a media sidebar instead of the
+      Adjustments and Effects window, a library with “Continue watching”, and settings written in words.
+    </p>
+    <ul>
+      <li>Pictures on the seek bar, bookmarks (Ctrl+B) and chapters</li>
+      <li>Subtitle and audio sync with sliders and a drag-to-sync subtitle timeline</li>
+      <li>Per-show presets for subtitles, audio and picture</li>
+      <li>Video and music library with albums, artists and network shares</li>
+      <li>Every keyboard shortcut changeable; VLC's keys by default</li>
+    </ul>
+    <p>
+      VLCx is an independent project built on libVLC. It is not affiliated with or endorsed by VideoLAN.
+      Its design adapts “VLC Redesign” by Juxtopposed (CC BY 4.0).
+    </p>
+  </description>
+  <url type="homepage">https://github.com/J-Briggs-the-First/VLCx</url>
+  <url type="bugtracker">https://github.com/J-Briggs-the-First/VLCx/issues</url>
+  <url type="vcs-browser">https://github.com/J-Briggs-the-First/VLCx</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The player with pictures on the seek bar</caption>
+      <image>https://raw.githubusercontent.com/J-Briggs-the-First/VLCx/master/preview/screens/32-seek-preview.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>The library's Home with “Continue watching”</caption>
+      <image>https://raw.githubusercontent.com/J-Briggs-the-First/VLCx/master/preview/screens/15-library-home.jpg</image>
+    </screenshot>
+  </screenshots>
+  <launchable type="desktop-id">org.vlcx.VLCx.desktop</launchable>
+  <provides>
+    <binary>vlcx</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Player</category>
+  </categories>
+  <keywords>
+    <keyword>video</keyword>
+    <keyword>music</keyword>
+    <keyword>player</keyword>
+    <keyword>subtitles</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <releases>
+    <release version="0.9.0" date="2026-11-29">
+      <description><p>Install on Linux as a stand-alone app, with VLCx's own cone icon.</p></description>
+    </release>
+    <release version="0.8.0" date="2026-11-29">
+      <description><p>Seek-bar pictures, bookmarks and chapters, subtitle timeline, sound waveform.</p></description>
+    </release>
+    <release version="0.7.0" date="2026-11-29">
+      <description><p>Settings window and changeable keyboard shortcuts.</p></description>
+    </release>
+  </releases>
+</component>

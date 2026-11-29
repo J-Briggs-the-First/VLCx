@@ -10,7 +10,8 @@
 ## Trademarks
 
 - "VLC" and the **VLC cone logo** are trademarks of **VideoLAN**. VLCx:
-  - must not use the official cone artwork as its app icon or splash. Use an original icon.
+  - must not use VideoLAN's cone **artwork** (their icon files or a trace of them). VLCx's icon is an **original cone drawing** (`tools/make-icons.py`, guardrails/03 "App mark"), chosen so VLCx still reads as VLC's family.
+  - Because the cone *idea* is part of VideoLAN's trademark, **ask VideoLAN before any public release** (stores, Flathub, a website with downloads) whether the name *VLCx* and the cone mark are acceptable ([roadmap](../docs/roadmap.md) phase 0). Record the answer here. If they say no, switch the mark in `tools/make-icons.py` (one script) and the name in `CMakeLists.txt`, `packaging/` and `src/main.cpp`.
   - says in the README and About: *"VLCx is an independent project and is not affiliated with or endorsed by VideoLAN."*
   - may say "uses libVLC" or "powered by the VLC engine" to describe what it does.
 - If VLCx is distributed publicly, review the name with VideoLAN's trademark policy first.
