@@ -28,6 +28,10 @@ class VideoSurface : public QQuickItem {
     Q_PROPERTY(QString aspectRatio READ aspectRatio WRITE setAspectRatio NOTIFY geometryChanged)
     Q_PROPERTY(QString crop READ crop WRITE setCrop NOTIFY geometryChanged)
     Q_PROPERTY(bool fill READ fill WRITE setFill NOTIFY geometryChanged) // crop to fill the window
+    // Rotation in degrees (0, 90, 180, 270) and mirroring, done in the scene graph (Sidebar → Video).
+    Q_PROPERTY(int orientation READ orientation WRITE setOrientation NOTIFY geometryChanged)
+    Q_PROPERTY(bool flipHorizontal READ flipHorizontal WRITE setFlipHorizontal NOTIFY geometryChanged)
+    Q_PROPERTY(bool flipVertical READ flipVertical WRITE setFlipVertical NOTIFY geometryChanged)
 
 public:
     explicit VideoSurface(QQuickItem *parent = nullptr);
@@ -45,6 +49,22 @@ public:
     void setCrop(const QString &ratio);
     bool fill() const { return m_fill; }
     void setFill(bool fill);
+    int orientation() const { return m_orientation; }
+    void setOrientation(int degrees);
+    bool flipHorizontal() const { return m_flipH; }
+    void setFlipHorizontal(bool on);
+    bool flipVertical() const { return m_flipV; }
+    void setFlipVertical(bool on);
+
+    // The current frame as a small JPEG data URL with picture adjustments applied, for preset previews
+    // ("you need to see a preview of whatever you're doing", brief §5). "" when there is no picture.
+    Q_INVOKABLE QString previewDataUrl(const QVariantMap &adjust, int width = 192) const;
+    // VLC's adjust filter applied in software (brightness, contrast, saturation, hue, gamma).
+    static QImage applyAdjust(const QImage &image, const QVariantMap &adjust);
+
+    // Geometry part of a preset.
+    Q_INVOKABLE QVariantMap captureSettings() const;
+    Q_INVOKABLE void applySettings(const QVariantMap &settings);
 
     // Ratios offered by the menus and the A / C hotkeys, in VLC's order.
     Q_INVOKABLE QStringList ratios() const;
@@ -56,6 +76,10 @@ public:
     static Placement place(QSizeF visible, double sampleAspect, double aspectOverride, double cropRatio,
                            bool fill, QSizeF itemSize);
     static double parseRatio(const QString &ratio); // "16:9" → 1.777…, "" or invalid → 0
+    // place() for a picture turned by `orientation`: the target is the unrotated quad, centred in the item,
+    // which the scene graph then rotates about the item's centre.
+    static Placement placeOriented(QSizeF visible, double sampleAspect, double aspectOverride, double cropRatio,
+                                   bool fill, int orientation, QSizeF itemSize);
 
 signals:
     void playerChanged();
@@ -94,4 +118,7 @@ private:
     QString m_aspect;        // GUI thread; read in updatePaintNode while the GUI thread is blocked
     QString m_crop;
     bool m_fill = false;
+    int m_orientation = 0;
+    bool m_flipH = false;
+    bool m_flipV = false;
 };

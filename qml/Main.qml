@@ -23,9 +23,12 @@ ApplicationWindow {
 
     readonly property bool fullscreen: visibility === Window.FullScreen
     property bool uiHidden: false        // Ctrl+\ "Hide UI"
+    property bool sidebarOpen: false     // Ctrl+E, the bar's settings button
+    property string activePreset: ""
+    property string presetAppliedFor: "" // URL the folder preset was last applied to
     property bool pointerActive: true    // the mouse moved recently
     readonly property bool chromeVisible: !uiHidden
-        && (!player.playing || pointerActive || topBar.hovered || controlBar.hovered || controlBar.popupOpen || moreMenu.opened)
+        && (!player.playing || pointerActive || topBar.hovered || controlBar.hovered || controlBar.popupOpen || moreMenu.opened || sidebarOpen)
 
     function poke() {
         pointerActive = true
@@ -52,11 +55,38 @@ ApplicationWindow {
         case "stream": openStream(); break
         case "about": showAbout(); break
         case "snapshot": setCrop("1:1", ""); takeSnapshot(); break
+        case "sidebar-playback": case "sidebar-video": case "sidebar-audio": case "sidebar-subtitles":
+            openSidebar(String(name).split("-")[1]); break
         default: controlBar.toggleTracks(String(name))
         }
     }
 
     // ---- Actions shared by menus, hotkeys and buttons ------------------------------------------
+    function openSidebar(tab) {
+        if (tab) sidebar.tab = tab
+        sidebarOpen = true
+    }
+    function toggleSidebar() { sidebarOpen = !sidebarOpen }
+
+    // ---- Presets (brief §5) ----------------------------------------------------------------------
+    function captureAll() { return { player: player.captureSettings(), video: video.captureSettings() } }
+    function applyPreset(name, automatic) {
+        const p = presets.preset(name)
+        if (!p.player && !p.video) return
+        activePreset = name
+        video.applySettings(p.video || {})
+        player.applySettings(p.player || {})
+        act(automatic ? qsTr("Preset “%1” (this folder)").arg(name) : qsTr("Preset “%1” applied").arg(name), "")
+    }
+    // A new item from a folder with a preset starts with that preset. Runs after playIndex returns,
+    // and once per URL, so an engine restart or loop doesn't undo changes made since.
+    function applyFolderPreset() {
+        const url = player.currentUrl.toString()
+        if (url === presetAppliedFor) return
+        presetAppliedFor = url
+        const name = presets.presetForUrl(player.currentUrl)
+        if (name !== "") applyPreset(name, true)
+    }
     function openMoreMenu() { moreMenu.popup(win.contentItem, 8, topBar.height + 4) }
     function openFile() { fileDialog.open() }
     function openFolder() { folderDialog.open() }
@@ -141,78 +171,99 @@ ApplicationWindow {
         onTriggered: win.pointerActive = false
     }
 
-    // ---- Video ------------------------------------------------------------------------------
-    VideoSurface {
-        id: video
-        anchors.fill: parent
-        player: win.player
-    }
+    // ---- Stage: video and its chrome; narrows when the sidebar opens (brief §5) -----------------
+    Item {
+        id: stage
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: win.width - (win.sidebarOpen ? sidebar.width : 0)
 
-    MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        cursorShape: win.fullscreen && !win.chromeVisible ? Qt.BlankCursor : Qt.ArrowCursor
-        onPositionChanged: win.poke()
-        onClicked: (mouse) => { if (mouse.button === Qt.RightButton) contextMenu.popup() }
-        onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) win.toggleFullscreen() }
-        onWheel: (w) => win.changeVolume(w.angleDelta.y > 0 ? 5 : -5, qsTr("Wheel"))
-    }
+        // ---- Video ------------------------------------------------------------------------------
+        VideoSurface {
+            id: video
+            anchors.fill: parent
+            player: win.player
+        }
 
-    DropArea {
-        anchors.fill: parent
-        onDropped: (drop) => { if (drop.hasUrls) win.player.openUrls(drop.urls) }
-    }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            cursorShape: win.fullscreen && !win.chromeVisible ? Qt.BlankCursor : Qt.ArrowCursor
+            onPositionChanged: win.poke()
+            onClicked: (mouse) => { if (mouse.button === Qt.RightButton) contextMenu.popup() }
+            onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) win.toggleFullscreen() }
+            onWheel: (w) => win.changeVolume(w.angleDelta.y > 0 ? 5 : -5, qsTr("Wheel"))
+        }
 
-    EmptyState {
-        anchors.centerIn: parent
-        visible: !win.player.hasMedia || (win.player.errorString.length > 0 && !video.hasFrame)
-        errorText: win.player.errorString
-        onOpenRequested: fileDialog.open()
-    }
+        DropArea {
+            anchors.fill: parent
+            onDropped: (drop) => { if (drop.hasUrls) win.player.openUrls(drop.urls) }
+        }
 
-    // Audio-only media: no frames, so show what is playing (music view comes with the library, brief §6).
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: win.player.hasMedia && win.player.playing && !video.hasFrame
-        spacing: 12
-        Icon { Layout.alignment: Qt.AlignHCenter; name: "audio"; size: 48; color: Theme.accent }
-        Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: win.player.title
-            color: Theme.text
-            font.pixelSize: Theme.fontHeader
+        EmptyState {
+            anchors.centerIn: parent
+            visible: !win.player.hasMedia || (win.player.errorString.length > 0 && !video.hasFrame)
+            errorText: win.player.errorString
+            onOpenRequested: fileDialog.open()
+        }
+
+        // Audio-only media: no frames, so show what is playing (music view comes with the library, brief §6).
+        ColumnLayout {
+            anchors.centerIn: parent
+            visible: win.player.hasMedia && win.player.playing && !video.hasFrame
+            spacing: 12
+            Icon { Layout.alignment: Qt.AlignHCenter; name: "audio"; size: 48; color: Theme.accent }
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: win.player.title
+                color: Theme.text
+                font.pixelSize: Theme.fontHeader
+            }
+        }
+
+        // ---- Chrome -----------------------------------------------------------------------------
+        TopBar {
+            id: topBar
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            player: win.player
+            fullscreen: win.fullscreen
+            opacity: win.chromeVisible ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: win.chromeVisible ? Theme.fadeIn : Theme.fadeOut } }
+            onToggleFullscreen: win.toggleFullscreen()
+            onMenuClicked: win.openMoreMenu()
+        }
+
+        ControlBar {
+            id: controlBar
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            player: win.player
+            opacity: win.chromeVisible ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: win.chromeVisible ? Theme.fadeIn : Theme.fadeOut } }
+            onPlaceholderClicked: (feature) => win.act(qsTr("%1 — coming soon").arg(feature), "")
+            onAddSubtitleRequested: subtitleDialog.open()
+            settingsActive: win.sidebarOpen
+            onSettingsRequested: win.toggleSidebar()
+        }
+
+        Osd {
+            id: osd
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: topBar.visible ? topBar.height + 16 : 16
         }
     }
 
-    // ---- Chrome -----------------------------------------------------------------------------
-    TopBar {
-        id: topBar
-        anchors { left: parent.left; right: parent.right; top: parent.top }
+    MediaSidebar {
+        id: sidebar
+        visible: win.sidebarOpen
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: Math.max(340, Math.min(420, win.width * 0.34))
         player: win.player
-        fullscreen: win.fullscreen
-        opacity: win.chromeVisible ? 1 : 0
-        visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: win.chromeVisible ? Theme.fadeIn : Theme.fadeOut } }
-        onToggleFullscreen: win.toggleFullscreen()
-        onMenuClicked: win.openMoreMenu()
-    }
-
-    ControlBar {
-        id: controlBar
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        player: win.player
-        opacity: win.chromeVisible ? 1 : 0
-        visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: win.chromeVisible ? Theme.fadeIn : Theme.fadeOut } }
-        onPlaceholderClicked: (feature) => win.act(qsTr("%1 — coming soon").arg(feature), "")
-        onAddSubtitleRequested: subtitleDialog.open()
-    }
-
-    Osd {
-        id: osd
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: topBar.visible ? topBar.height + 16 : 16
+        surface: video
+        presets: presets
+        app: win
+        onCloseRequested: win.sidebarOpen = false
     }
 
     FileDialog {
@@ -241,6 +292,12 @@ ApplicationWindow {
             const n = win.player.openFolder(selectedFolder)
             win.act(n > 0 ? qsTr("%n item(s) queued", "", n) : qsTr("No audio or video files in that folder"), "Ctrl+F")
         }
+    }
+
+    PresetStore { id: presets }
+    Connections {
+        target: win.player
+        function onMediaChanged() { Qt.callLater(win.applyFolderPreset) }
     }
 
     // ---- Menus (brief §3) ------------------------------------------------------------------------
@@ -276,7 +333,9 @@ ApplicationWindow {
     Shortcut { sequence: "N"; onActivated: { win.player.next(); win.act(qsTr("Next"), "N") } }
     Shortcut { sequence: "P"; onActivated: { win.player.previous(); win.act(qsTr("Previous"), "P") } }
     Shortcut { sequence: "F"; onActivated: win.toggleFullscreen() }
-    Shortcut { sequence: "Esc"; enabled: win.fullscreen && !controlBar.popupOpen; onActivated: win.showNormal() }
+    Shortcut { sequence: "Esc"; enabled: (win.fullscreen || win.sidebarOpen) && !controlBar.popupOpen
+               onActivated: { if (win.sidebarOpen) win.sidebarOpen = false; else win.showNormal() } }
+    Shortcut { sequence: "Ctrl+E"; onActivated: win.toggleSidebar() }
     Shortcut { sequence: "Shift+Left";     onActivated: win.jump(-3000, "Shift+←") }
     Shortcut { sequence: "Shift+Right";    onActivated: win.jump(3000, "Shift+→") }
     Shortcut { sequence: "Alt+Left";       onActivated: win.jump(-10000, "Alt+←") }

@@ -24,7 +24,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.3.0: player with track popups, menus and media dialogs (Linux).** It does:
+**v0.4.0: player with track popups, menus, media dialogs and the media sidebar (Linux).** It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -39,7 +39,14 @@ The redesign in brief:
 - **Open media** as separate small dialogs: file, folder (queued in natural order), network stream, capture device, clipboard, recent media. Playlist links (M3U and similar) expand into the queue with their channel names.
 - **Convert / save** (MP4 H.264, MKV H.265, MP3, FLAC, Ogg Vorbis) and **Stream to network** (HTTP). Both run in the background, on their own libVLC instance.
 
-The settings and queue buttons are placeholders for the next phases (see the [roadmap](#roadmap)). Recording needs libVLC 4.
+- **Media sidebar** (phase 3), opened with the bar's settings button or Ctrl+E:
+  - **Playback:** speed slider, A→B loop, repeat and shuffle, sleep timer, media information.
+  - **Video:** picture presets with live previews; brightness, contrast, saturation, hue and gamma; rotate and mirror; aspect and crop; deinterlacing.
+  - **Audio:** preferred language, delay slider, equalizer (VLC's presets with curve previews, plus 10 bands), channel mode.
+  - **Subtitles:** preferred language, delay slider, appearance with relative or precise size, colours, outline, background and position.
+- **Presets per show:** save the sidebar's settings as a preset and tie it to a folder. Every episode in that folder, or its season folders, then starts with the right subtitles, delays and picture.
+
+The queue button is a placeholder for the next phase (see the [roadmap](#roadmap)). Recording needs libVLC 4.
 
 ## Tech stack
 
@@ -99,7 +106,10 @@ This runs three tests:
   - folder open and M3U expansion;
   - recent media;
   - real MP4 and MP3 conversions, checked with `ffprobe`;
-  - a live HTTP stream, read back over a socket.
+  - a live HTTP stream, read back over a socket;
+  - preferred languages, A→B loop, sleep timer, equalizer, picture adjustments, deinterlacing and media information;
+  - a subtitle-style engine restart that keeps position, tracks, delay and EQ;
+  - preset capture and apply.
 
   It is skipped if `ffmpeg` is missing.
 
@@ -143,6 +153,7 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 | Ctrl+O / Ctrl+F | Open files / folder |
 | Ctrl+N / Ctrl+C / Ctrl+V | Network stream / capture device / open from clipboard |
 | Ctrl+R / Ctrl+S | Convert / stream |
+| Ctrl+E | Media sidebar (VLC's Adjustments and Effects) |
 | Ctrl+Q | Quit |
 
 ### Developer options
@@ -151,7 +162,7 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 |---|---|
 | `--grab shot.png --grab-after 3000` | Save a screenshot of the window, then quit. With `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software` this works without a display. |
 | `--paused` | Pause as soon as playback starts. |
-| `--panel <name>` | Open a surface after start, for screenshots: `audio`, `subtitles`, `video` (track popup), `context`, `more` (menus), `network`, `capture`, `convert`, `stream`, `about` (dialogs), or `snapshot`. |
+| `--panel <name>` | Open a surface after start, for screenshots: `audio`, `subtitles`, `video` (track popup), `context`, `more` (menus), `network`, `capture`, `convert`, `stream`, `about` (dialogs), `sidebar-playback`, `sidebar-video`, `sidebar-audio`, `sidebar-subtitles`, or `snapshot`. |
 | `--quit-after <ms>` | Quit after a delay. The exit code is 1 if QML logged warnings. |
 | `VLCX_VLC_ARGS="--verbose=2"` | Extra libVLC options, for debugging. |
 | `VLCX_MEDIA_OPTS=":option=value"` | Extra per-media libVLC options. |
@@ -168,8 +179,9 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 src/engine/   libVLC adapters: VlcPlayer (playback, queue, events), VideoSurface (frames → Qt Quick),
               MediaConverter (convert / stream)
 src/          main.cpp, AppUtils (clipboard, capture devices, paths)
+src/presets/  PresetStore (presets.json, folder links)
 src/util/     small pure helpers (unit-tested)
-qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/
+qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/
 tests/        QtTest suites run by ctest
 guardrails/   the rules every change must follow
 docs/         redesign brief and design notes
@@ -183,7 +195,7 @@ assets/       Figma reference exports (CC BY 4.0), not shipped
 |---|---|---|
 | 1 ✓ | Subtitle and audio track popups, audio output device | §3 |
 | 2 ✓ | Right-click menu, "⋯" menu, Open/Convert/Stream dialogs | §3, §7 |
-| 3 | Media sidebar (Playback, Video, Audio, Subtitles) and per-show presets | §5 |
+| 3 ✓ | Media sidebar (Playback, Video, Audio, Subtitles) and per-show presets | §5 |
 | 4 | Queue panel, library (SQLite), Home and continue watching | §6 |
 | 5 | Settings window (12 categories), hotkeys dialog, accent and theme | §9 |
 | 6 | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |

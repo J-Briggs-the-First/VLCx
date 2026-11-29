@@ -55,48 +55,6 @@ Popup {
     }
 
     // ---- building blocks ---------------------------------------------------------------------
-    component TabButton: AbstractButton {
-        id: tabButton
-        required property string key
-        required property string iconName
-        required property string label
-        readonly property bool current: root.tab === key
-
-        Layout.fillWidth: true
-        implicitHeight: 40
-        focusPolicy: Qt.NoFocus
-        hoverEnabled: true
-        onClicked: root.tab = key
-        Accessible.role: Accessible.PageTab
-        Accessible.name: label
-
-        contentItem: Item {
-            Row {
-                anchors.centerIn: parent
-                spacing: 6
-                Icon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: tabButton.iconName
-                    size: 16
-                    color: tabButton.current ? Theme.accent : (tabButton.hovered ? Theme.textStrong : Theme.text)
-                }
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: tabButton.label
-                    color: tabButton.current ? Theme.textStrong : Theme.text
-                    font.pixelSize: Theme.fontBody
-                }
-            }
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 8; rightMargin: 8 }
-                height: 2
-                radius: 1
-                color: Theme.accent
-                visible: tabButton.current
-            }
-        }
-    }
-
     component SectionLabel: Label {
         Layout.topMargin: 10
         Layout.leftMargin: 10
@@ -196,9 +154,9 @@ Popup {
                 anchors.leftMargin: 6
                 anchors.rightMargin: 6
                 spacing: 0
-                TabButton { key: "audio"; iconName: "audio"; label: qsTr("Audio") }
-                TabButton { key: "subtitles"; iconName: "subtitles"; label: qsTr("Subtitles") }
-                TabButton { key: "video"; iconName: "video"; label: qsTr("Video") }
+                VTabButton { iconName: "audio"; label: qsTr("Audio"); current: root.tab === "audio"; onClicked: root.tab = "audio" }
+                VTabButton { iconName: "subtitles"; label: qsTr("Subtitles"); current: root.tab === "subtitles"; onClicked: root.tab = "subtitles" }
+                VTabButton { iconName: "video"; label: qsTr("Video"); current: root.tab === "video"; onClicked: root.tab = "video" }
             }
         }
 

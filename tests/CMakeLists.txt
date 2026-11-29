@@ -15,9 +15,11 @@ set_tests_properties(qml_smoke PROPERTIES
 # Integration test against the real libVLC (multi-track fixture generated with ffmpeg).
 set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayer.h ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayer.cpp
+    ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayerEffects.cpp
     ${PROJECT_SOURCE_DIR}/src/engine/VideoSurface.h ${PROJECT_SOURCE_DIR}/src/engine/VideoSurface.cpp
     ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.h ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.cpp
     ${PROJECT_SOURCE_DIR}/src/AppUtils.h ${PROJECT_SOURCE_DIR}/src/AppUtils.cpp
+    ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.h ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.cpp
 )
 find_package(Qt6 REQUIRED COMPONENTS Gui Network Quick)
 

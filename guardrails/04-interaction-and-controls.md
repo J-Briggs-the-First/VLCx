@@ -54,6 +54,7 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Open file / folder / network / capture / clipboard | Ctrl+O / Ctrl+F / Ctrl+N / Ctrl+C / Ctrl+V | ✓ |
 | Convert / stream | Ctrl+R / Ctrl+S | ✓ |
 | Right-click menu from the keyboard | Menu key, Shift+F10 | ✓ |
+| Media sidebar (Adjustments and Effects) | Ctrl+E | ✓ |
 | Quit | Ctrl+Q | ✓ |
 
 **VLCx additions.** Each one is justified in the brief and must not shadow a VLC default:
@@ -63,6 +64,16 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Short jump ±10 s | ← / → (no modifier, outside DVD menus) | Expected by modern-player users. It does not replace Alt+←/→. |
 | Hide UI | Ctrl+\\ | Brief §3 and `right-click menu.png` |
 | Quick bookmark | Ctrl+B | Brief §8. VLC opens the bookmarks dialog with Ctrl+B; VLCx adds a bookmark instead and the dialog moves to the sidebar. **This is the one intentional deviation.** |
+
+## Media sidebar (brief §5)
+
+- It opens from the bar's settings button or **Ctrl+E** (VLC's own shortcut for *Adjustments and Effects*). Esc closes it.
+- It sits **beside** the video, not on top: the video area narrows. The bars stay visible while it is open.
+- It has four tabs: **Playback**, **Video**, **Audio** and **Subtitles**.
+- **Sliders:** every slider has an editable value box. Double-click a label to reset it.
+- **Previews:** picture presets show live previews from the current frame, and equalizer presets show a small curve.
+- **Presets:** the preset bar sits at the bottom. A preset tied to a folder applies when an item from that folder (or a sub-folder) starts, once per item.
+- **Subtitle style** is drafted, then applied with one button. Applying restarts the engine at the same position, because libVLC 3 reads the style only at startup.
 
 ## Track popup (brief §3)
 

@@ -82,8 +82,34 @@ int nextTrackId(const QVariantList &tracks, int current, bool includeOff)
 VlcPlayer::VlcPlayer(QObject *parent)
     : QObject(parent)
 {
-    // Extra libVLC options for debugging, e.g. VLCX_VLC_ARGS="--verbose=2 --aout=dummy".
+    m_eqBands = QVector<double>(int(libvlc_audio_equalizer_get_band_count()), 0.0);
+    m_sleepTimer.setSingleShot(true);
+    m_sleepTimer.setTimerType(Qt::PreciseTimer); // a coarse timer may report more time left than was set
+    connect(&m_sleepTimer, &QTimer::timeout, this, [this] {
+        m_sleepTick.stop();
+        pause();
+        emit sleepTimerChanged();
+        emit sleepTimerFired();
+    });
+    m_sleepTick.setInterval(1000);
+    connect(&m_sleepTick, &QTimer::timeout, this, &VlcPlayer::sleepTimerChanged);
+
+    createEngine();
+    m_recent = QSettings().value(QStringLiteral("recent/media")).toStringList();
+}
+
+VlcPlayer::~VlcPlayer()
+{
+    destroyEngine();
+}
+
+bool VlcPlayer::createEngine()
+{
+    // Base options, then the subtitle style, then extra options for debugging
+    // (e.g. VLCX_VLC_ARGS="--verbose=2 --aout=dummy").
     QList<QByteArray> extraArgs;
+    for (const QString &arg : styleArguments(m_subStyle))
+        extraArgs.append(arg.toUtf8());
     for (const QString &arg : qEnvironmentVariable("VLCX_VLC_ARGS").split(QLatin1Char(' '), Qt::SkipEmptyParts))
         extraArgs.append(arg.toLocal8Bit());
     std::vector<const char *> args(kInstanceArgs.begin(), kInstanceArgs.end());
@@ -93,7 +119,7 @@ VlcPlayer::VlcPlayer(QObject *parent)
     m_instance = libvlc_new(int(args.size()), args.data());
     if (!m_instance) {
         m_error = tr("The VLC engine (libVLC) could not start. Is vlc-plugin-base installed?");
-        return;
+        return false;
     }
     libvlc_set_user_agent(m_instance, "VLCx " VLCX_VERSION, "VLCx/" VLCX_VERSION);
     libvlc_set_app_id(m_instance, "org.vlcx.VLCx", VLCX_VERSION, "vlcx");
@@ -101,14 +127,14 @@ VlcPlayer::VlcPlayer(QObject *parent)
     m_player = libvlc_media_player_new(m_instance);
     if (!m_player) {
         m_error = tr("The VLC engine could not create a media player.");
-        return;
+        return false;
     }
     attachEvents();
-
-    m_recent = QSettings().value(QStringLiteral("recent/media")).toStringList();
+    applyEngineState();
+    return true;
 }
 
-VlcPlayer::~VlcPlayer()
+void VlcPlayer::destroyEngine()
 {
     if (m_player) {
         // Detach first so no further events are queued to this object, then stop synchronously.
@@ -117,9 +143,12 @@ VlcPlayer::~VlcPlayer()
             libvlc_event_detach(em, type, &VlcPlayer::handleEvent, this);
         libvlc_media_player_stop(m_player);
         libvlc_media_player_release(m_player);
+        m_player = nullptr;
     }
-    if (m_instance)
+    if (m_instance) {
         libvlc_release(m_instance);
+        m_instance = nullptr;
+    }
 }
 
 void VlcPlayer::attachEvents()
@@ -146,9 +175,16 @@ void VlcPlayer::handleEvent(const libvlc_event_t *event, void *opaque)
             p->setError({});
             p->setPlaying(true);
             p->applyAudioState();
+            p->applyEngineState();
+            p->applyDelays();
             p->refreshTracks();
-            if (p->m_rate != 1.0)
-                libvlc_media_player_set_rate(p->m_player, float(p->m_rate));
+            if (p->m_restoring) {
+                p->m_restoring = false;
+                if (p->m_restoreTime > 0)
+                    p->jump(p->m_restoreTime - p->m_time);
+                if (p->m_restorePaused)
+                    p->pause();
+            }
         });
         break;
     case libvlc_MediaPlayerESAdded:
@@ -171,6 +207,12 @@ void VlcPlayer::handleEvent(const libvlc_event_t *event, void *opaque)
             if (p->expandSubitems())
                 return;
             emit p->endReached();
+            if (p->m_sleepAtEnd) {           // sleep timer "at the end of this item"
+                p->m_sleepAtEnd = false;
+                emit p->sleepTimerChanged();
+                emit p->sleepTimerFired();
+                return;
+            }
             if (p->m_loopMode == QLatin1String("one"))
                 p->playIndex(p->m_index);
             else if (p->canNext())
@@ -190,6 +232,9 @@ void VlcPlayer::handleEvent(const libvlc_event_t *event, void *opaque)
                 p->m_time = t;
                 emit p->timeChanged();
             }
+            // A→B loop: back to A once B is passed.
+            if (p->m_loopA >= 0 && p->m_loopB > p->m_loopA && t >= p->m_loopB)
+                p->jump(p->m_loopA - t);
         });
         break;
     }
@@ -312,8 +357,16 @@ void VlcPlayer::playIndex(int index)
     m_index = index;
     m_time = 0;
     m_length = 0;
-    m_subtitleDelay = 0;
-    m_audioDelay = 0;
+    if (!m_restoring) {
+        // A new item starts clean, like in VLC; presets re-apply per-show settings on mediaChanged.
+        m_subtitleDelay = 0;
+        m_audioDelay = 0;
+        m_loopA = m_loopB = -1;
+        m_audioLangPending = !m_prefAudioLang.isEmpty();
+        m_subLangPending = !m_prefSubLang.isEmpty();
+        emit abLoopChanged();
+    }
+    m_trackLanguages.clear();
     m_audioTracks.clear();
     m_subtitleTracks.clear();
     m_videoTracks.clear();
@@ -494,16 +547,17 @@ void VlcPlayer::refreshTracks()
     if (subs.isEmpty() && hasMedia())
         subs.append(QVariantMap { { QStringLiteral("id"), -1 }, { QStringLiteral("name"), tr("Off") } });
 
-    if (audio == m_audioTracks && subs == m_subtitleTracks && video == m_videoTracks
-        && audioId == m_audioTrack && subId == m_subtitleTrack && videoId == m_videoTrack)
-        return;
-    m_audioTracks = std::move(audio);
-    m_subtitleTracks = std::move(subs);
-    m_videoTracks = std::move(video);
-    m_audioTrack = audioId;
-    m_subtitleTrack = subId;
-    m_videoTrack = videoId;
-    emit tracksChanged();
+    if (audio != m_audioTracks || subs != m_subtitleTracks || video != m_videoTracks
+        || audioId != m_audioTrack || subId != m_subtitleTrack || videoId != m_videoTrack) {
+        m_audioTracks = std::move(audio);
+        m_subtitleTracks = std::move(subs);
+        m_videoTracks = std::move(video);
+        m_audioTrack = audioId;
+        m_subtitleTrack = subId;
+        m_videoTrack = videoId;
+        emit tracksChanged();
+    }
+    applyPreferredTracks();
 }
 
 void VlcPlayer::setAudioTrack(int id)
@@ -610,24 +664,33 @@ void VlcPlayer::setAudioDevice(const QString &id)
 
 // ---- Synchronisation ---------------------------------------------------------------------
 
+// Delays are kept even before playback starts (presets set them on mediaChanged) and applied on Playing.
 void VlcPlayer::setSubtitleDelay(qint64 ms)
 {
-    if (!m_player || !hasMedia() || ms == m_subtitleDelay)
-        return;
-    if (libvlc_video_set_spu_delay(m_player, ms * 1000) != 0)
+    if (!hasMedia() || ms == m_subtitleDelay)
         return;
     m_subtitleDelay = ms;
+    if (m_player && m_playing)
+        libvlc_video_set_spu_delay(m_player, ms * 1000);
     emit delaysChanged();
 }
 
 void VlcPlayer::setAudioDelay(qint64 ms)
 {
-    if (!m_player || !hasMedia() || ms == m_audioDelay)
-        return;
-    if (libvlc_audio_set_delay(m_player, ms * 1000) != 0)
+    if (!hasMedia() || ms == m_audioDelay)
         return;
     m_audioDelay = ms;
+    if (m_player && m_playing)
+        libvlc_audio_set_delay(m_player, ms * 1000);
     emit delaysChanged();
+}
+
+void VlcPlayer::applyDelays()
+{
+    if (!m_player)
+        return;
+    libvlc_video_set_spu_delay(m_player, m_subtitleDelay * 1000);
+    libvlc_audio_set_delay(m_player, m_audioDelay * 1000);
 }
 
 // ---- Speed, loop, shuffle, stereo ----------------------------------------------------------

@@ -18,12 +18,12 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Jumps (3 s / 10 s / 1 min / 5 min) | Hotkeys | §2 | done |
 | Volume and mute | Cone volume, Ctrl+↑/↓, M | §2 | done |
 | Fullscreen | Top bar, right (as in `Player.png`), F, double-click | §2 | done |
-| Playback speed, faster/slower | Right-click → Playback → Speed; `+` `-` `=` (slider in Sidebar → Playback later) | §5 | done |
+| Playback speed, faster/slower | Sidebar → Playback (slider and presets); right-click → Playback → Speed; `+` `-` `=` | §5 | done |
 | Frame by frame (E) | Hotkey, right-click → Playback | §3 | planned |
 | Loop / random | Right-click → Playlist; L / R (queue panel later) | §6 | done |
-| A→B loop | Sidebar → Playback | §5 | planned |
-| Reverse playback | Sidebar → Playback (new) | §5 | planned |
-| Sleep timer | Sidebar → Playback (new) | §5 | planned |
+| A→B loop | Sidebar → Playback → Repeat | §5 | done |
+| Reverse playback | Sidebar → Playback (shown disabled) | §5 | blocked: libVLC 3 cannot play most formats backwards |
+| Sleep timer (minutes or end of item) | Sidebar → Playback | §5 | done |
 | Snapshot (Shift+S) | Right-click → Video → Take snapshot; saved to Pictures/VLCx | §3 | done |
 | Record (Shift+R) | Right-click menu (shown, disabled) | §3 | blocked: libVLC 3 has no record API; arrives with libVLC 4 |
 | Resume where you left off | Prompt near the play controls | §6 | planned |
@@ -34,16 +34,21 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 |---|---|---|---|
 | Subtitle track select / cycle (V) | Subtitle button → track popup; V | §3 | done |
 | Add subtitle file | Track popup → Add subtitle file… (folder/playlist scope and OpenSubtitles later) | §4 | partial (this file only) |
-| Subtitle delay, speed, duration | Track popup (delay ±50 ms) and G/H now; sliders in Sidebar → Subtitles later | §5 | partial (delay only) |
-| Subtitle font, size, colours, outline | Sidebar → Subtitles (relative or precise) | §5 | planned |
-| Default subtitle / audio language | Sidebar + presets | §5 | planned |
+| Subtitle delay, speed, duration | Sidebar → Subtitles (±10 s slider + exact value), track popup, G/H | §5 | partial: speed and duration factor can't be changed during playback in libVLC 3 |
+| Subtitle font, size (relative or precise px), colours, outline, bold, background, position | Sidebar → Subtitles → Appearance (Apply restarts the engine in place) | §5 | done |
+| Default subtitle / audio language | Sidebar → Subtitles / Audio → Preferred language; saved in presets | §5 | done |
+| Presets per show | Sidebar → preset bar; tied to a folder and its sub-folders | §5 | done |
 | Audio track select / cycle (B) | Audio button → track popup; B | §3 | done |
 | Audio output device | Track popup → Audio → Output device | §3 | done |
-| Audio delay (J/K) | Track popup (±50 ms) and J/K now; Sidebar → Audio later | §5 | partial |
+| Audio delay (J/K) | Sidebar → Audio (±10 s slider), track popup, J/K | §5 | done |
 | Stereo mode (stereo, reverse, left, right, Dolby) | Right-click → Audio → Stereo mode | §3 | done |
-| Equaliser, compressor, spatialiser | Sidebar → Audio (presets plus Advanced) | §5 | planned |
+| Equaliser (VLC's presets with curve previews, preamp, 10 bands) | Sidebar → Audio | §5 | done |
+| Compressor, spatialiser, normaliser | Sidebar → Audio → Advanced | §5 | planned (engine options) |
 | Video track select | Track popup → Video tab | §3 | done |
-| Video filters (adjust, crop, rotate, deinterlace…) | Sidebar → Video, with previews | §5 | planned |
+| Picture adjust (brightness, contrast, saturation, hue, gamma) with preview presets | Sidebar → Video | §5 | done |
+| Rotate, mirror | Sidebar → Video → Geometry | §5 | done |
+| Deinterlace | Sidebar → Video → Deinterlacing | §5 | done |
+| Other video filters (sharpen, denoise, logo…) | Sidebar → Video → Advanced | §5 | planned |
 | Aspect ratio (A), crop (C), fill window | Right-click → Video; A / C | §3 | done |
 | Zoom levels (Z) | Sidebar → Video | §5 | planned |
 
@@ -58,7 +63,7 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Network streams / discovery (UPnP, SMB…) | Library → Network | §6 | planned |
 | Bookmarks (Ctrl+B dialog) | Sidebar → Bookmarks; Ctrl+B adds one instantly | §8 | planned |
 | Chapters / titles | Sidebar → Bookmarks & chapters | §8 | planned |
-| Media information / codec info | Sidebar → Playback → Metadata | §5 | planned |
+| Media information / codec info | Sidebar → Playback → Media information | §5 | done |
 
 ## System
 

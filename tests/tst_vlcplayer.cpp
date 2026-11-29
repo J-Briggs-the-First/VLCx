@@ -317,6 +317,172 @@ private slots:
         QVERIFY(!converter.startStream(QUrl::fromLocalFile(m_short), 80, true, "localhost"));
     }
 
+    void preferredLanguages()
+    {
+        VlcPlayer player;
+        player.setPreferredAudioLanguage("fre");
+        player.setPreferredSubtitleLanguage("Spanish");   // a name works as well as a code
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.trackName(player.audioTracks(), player.audioTrack()).contains("French"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.trackName(player.subtitleTracks(), player.subtitleTrack()).contains("Spanish"), 10000);
+
+        // Applied once per item: the viewer's own choice is not overridden afterwards.
+        const int english = player.subtitleTracks().at(1).toMap().value("id").toInt();
+        player.setSubtitleTrack(english);
+        QTest::qWait(500);
+        QCOMPARE(player.subtitleTrack(), english);
+
+        player.setPreferredSubtitleLanguage("none");
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_COMPARE_WITH_TIMEOUT(player.subtitleTracks().size(), 3, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(player.subtitleTrack(), -1, 5000);
+        player.stop();
+    }
+
+    void abLoop()
+    {
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.time() > 500, 10000);
+        QCOMPARE(player.toggleAbLoop(), QStringLiteral("a"));
+        const qint64 a = player.loopA();
+        QTRY_VERIFY_WITH_TIMEOUT(player.time() > a + 800, 10000);
+        QCOMPARE(player.toggleAbLoop(), QStringLiteral("ab"));
+        const qint64 b = player.loopB();
+        QVERIFY(b > a);
+        QElapsedTimer watch;
+        watch.start();
+        while (watch.elapsed() < 3000) {      // keeps looping inside [A, B]
+            QTest::qWait(100);
+            QVERIFY2(player.time() < b + 700, qPrintable(QString::number(player.time())));
+        }
+        QCOMPARE(player.toggleAbLoop(), QString());
+        QCOMPARE(player.loopA(), -1);
+        player.stop();
+    }
+
+    void sleepTimer()
+    {
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        QSignalSpy fired(&player, &VlcPlayer::sleepTimerFired);
+        player.setSleepTimerSeconds(1);
+        QCOMPARE(player.sleepRemaining(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!player.playing(), 3000);
+        QCOMPARE(player.sleepRemaining(), 0);
+
+        // "At the end of this item": stops instead of moving on, even with loop all.
+        player.setLoopMode("all");
+        player.openUrls({ QUrl::fromLocalFile(m_short), QUrl::fromLocalFile(m_short) });
+        player.setSleepTimer(-1);
+        QCOMPARE(player.sleepRemaining(), -1);
+        QTRY_COMPARE_WITH_TIMEOUT(fired.count(), 2, 15000);
+        QTest::qWait(500);
+        QCOMPARE(player.queueIndex(), 0);
+        QVERIFY(!player.playing());
+    }
+
+    void equalizerAdjustDeinterlace()
+    {
+        VlcPlayer player;
+        const QVariantList presets = player.equalizerPresets();
+        QVERIFY(presets.size() >= 10);
+        QCOMPARE(player.equalizerFrequencies().size(), player.equalizerBands().size());
+
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        player.setEqualizerPreset(1);
+        QVERIFY(player.equalizerEnabled());
+        QCOMPARE(player.equalizerBands(), presets.at(1).toMap().value("bands").toList());
+        player.setEqualizerBand(3, 6.0);
+        QCOMPARE(player.equalizerPreset(), -1);
+        QCOMPARE(player.equalizerBands().at(3).toDouble(), 6.0);
+        player.setEqualizerBand(3, 99);                    // clamped
+        QCOMPARE(player.equalizerBands().at(3).toDouble(), 20.0);
+        player.setEqualizerEnabled(false);
+
+        player.setAdjust("brightness", 1.4);
+        QVERIFY(player.adjust().value("enabled").toBool());
+        player.setAdjust("saturation", 9);
+        QCOMPARE(player.adjust().value("saturation").toDouble(), 3.0);
+        player.resetAdjust();
+        QVERIFY(!player.adjust().value("enabled").toBool());
+
+        player.setDeinterlace("yadif");
+        QCOMPARE(player.deinterlace(), QStringLiteral("yadif"));
+        player.setDeinterlace("nonsense");
+        QCOMPARE(player.deinterlace(), QString());
+        player.stop();
+    }
+
+    void mediaInformation()
+    {
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.audioTracks().size() == 3, 10000);
+        QStringList lines;
+        for (const QVariant &e : player.mediaInfo()) {
+            const QVariantMap m = e.toMap();
+            lines << m.value("section").toString() + "|" + m.value("label").toString() + "|" + m.value("value").toString();
+        }
+        const QString all = lines.join('\n');
+        QVERIFY2(all.contains("Video 1|Resolution|320 × 240"), qPrintable(all));
+        QVERIFY2(all.contains("(h264)"), qPrintable(all));
+        QVERIFY2(all.contains("Audio 2|Language|fre"), qPrintable(all));
+        QVERIFY2(all.contains("Subtitles 2|Language|spa"), qPrintable(all));
+        player.stop();
+    }
+
+    void subtitleStyleRestartsEngineAndKeepsState()
+    {
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_COMPARE_WITH_TIMEOUT(player.subtitleTracks().size(), 3, 10000);
+        const int spanish = player.subtitleTracks().at(2).toMap().value("id").toInt();
+        player.setSubtitleTrack(spanish);
+        player.setSubtitleDelay(300);
+        player.setEqualizerPreset(2);
+        QTRY_VERIFY_WITH_TIMEOUT(player.time() > 1500, 10000);
+        const qint64 before = player.time();
+        const int audio = player.audioTrack();
+
+        QSignalSpy restarted(&player, &VlcPlayer::engineRestarted);
+        player.setSubtitleStyle({ { "size", "large" }, { "color", "#FFFF00" }, { "outline", "thick" } });
+        QCOMPARE(restarted.count(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.time() >= before - 300, 10000);       // resumed, not restarted
+        QTRY_COMPARE_WITH_TIMEOUT(player.subtitleTrack(), spanish, 10000);
+        QCOMPARE(player.audioTrack(), audio);
+        QCOMPARE(player.subtitleDelay(), 300);
+        QCOMPARE(player.equalizerPreset(), 2);
+
+        player.setSubtitleStyle(player.subtitleStyle());                     // unchanged: no restart
+        QCOMPARE(restarted.count(), 1);
+        player.stop();
+    }
+
+    void settingsRoundTrip()
+    {
+        VlcPlayer a;
+        a.openUrls({ QUrl::fromLocalFile(m_short) });
+        a.setRate(1.5);
+        a.setSubtitleDelay(-200);
+        a.setPreferredAudioLanguage("eng");
+        a.setEqualizerPreset(3);
+        a.setAdjust("contrast", 1.3);
+        a.setDeinterlace("blend");
+        const QVariantMap captured = a.captureSettings();
+        a.stop();
+
+        VlcPlayer b;
+        b.openUrls({ QUrl::fromLocalFile(m_short) });
+        b.applySettings(captured);
+        QCOMPARE(b.captureSettings(), captured);
+        b.stop();
+    }
+
     void audioDevicesDoNotCrash()
     {
         VlcPlayer player;

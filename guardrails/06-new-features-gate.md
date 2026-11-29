@@ -15,10 +15,10 @@ VLCx may add features VLC lacks, but each one has to pass this gate. The aim is 
 
 | # | Feature | Brief | Notes |
 |---|---|---|---|
-| 1 | Subtitle and audio track popups (with output device) | §3 | Highest everyday value |
-| 2 | Right-click menu and "⋯" menu (replacing the top menu bar) | §3 | Parity-critical |
-| 3 | Media sidebar (Playback, Video, Audio, Subtitles) with sliders | §5 | Replaces "Adjustments and Effects" |
-| 4 | Per-show / per-folder **presets** (subs, audio, default tracks, delays) | §5 | Stored in SQLite, keyed by folder |
+| 1 | Subtitle and audio track popups (with output device) | §3 | **Done (0.2.0).** Highest everyday value |
+| 2 | Right-click menu and "⋯" menu (replacing the top menu bar) | §3 | **Done (0.3.0).** Parity-critical |
+| 3 | Media sidebar (Playback, Video, Audio, Subtitles) with sliders | §5 | **Done (0.4.0).** Replaces "Adjustments and Effects" |
+| 4 | Per-show / per-folder **presets** (subs, audio, default tracks, delays) | §5 | **Done (0.4.0).** JSON in the app data folder; moves to SQLite with the library |
 | 5 | **Queue** panel distinct from **Playlists**, with drag-to-queue | §6 | |
 | 6 | Library: Home with continue watching, breadcrumbs, sort (watched/unwatched first), views, search, pins | §6 | |
 | 7 | Folder-scope subtitle add and **episode auto-match** (remembered) | §4 | Local first; OpenSubtitles opt-in |
@@ -27,9 +27,9 @@ VLCx may add features VLC lacks, but each one has to pass this gate. The aim is 
 | 10 | Seek-bar **thumbnails** | §2 | libVLC thumbnailer in a second instance |
 | 11 | Subtitle **timeline** for drag-to-sync | §5 | |
 | 12 | Audio **waveform** seek bar (music) | §5 | |
-| 13 | Sleep timer, reverse playback | §5 | Reverse may be limited by codec. Hide it when it is unsupported. |
+| 13 | Sleep timer, reverse playback | §5 | Sleep timer **done**. Reverse is shown disabled: libVLC 3 can't do it for most formats. |
 | 14 | Settings rebuild (12 categories, basics then Advanced, ⓘ on everything, accent picker) | §9 | |
-| 15 | Separate Open, Convert and Stream dialogs | §7 | |
+| 15 | Separate Open, Convert and Stream dialogs | §7 | **Done (0.3.0).** |
 | 16 | Onboarding (theme and shortcuts), drag-and-drop layout editor, profiles | §10 | Last: lowest demand |
 
 Features not on this list need a short proposal in `docs/` that answers the six gate questions, before anyone writes code.

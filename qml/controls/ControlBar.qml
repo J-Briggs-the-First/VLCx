@@ -13,6 +13,8 @@ Rectangle {
     readonly property bool popupOpen: tracks.opened
     signal placeholderClicked(string feature)
     signal addSubtitleRequested()
+    signal settingsRequested()
+    property bool settingsActive: false
 
     // Opens the track popup on "audio", "subtitles" or "video" (or closes it if already there).
     function toggleTracks(tab) { tracks.toggle(tab) }
@@ -109,8 +111,9 @@ Rectangle {
         // Planned features (guardrails/02-feature-parity.md): visible now so the layout matches the design.
         IconButton {
             iconName: "settings"
-            tip: qsTr("Playback settings sidebar (coming soon)")
-            onClicked: root.placeholderClicked(qsTr("Settings sidebar"))
+            tip: qsTr("Playback, video, audio and subtitle settings") + "  ·  Ctrl+E"
+            active: root.settingsActive
+            onClicked: root.settingsRequested()
         }
         IconButton {
             iconName: "queue"

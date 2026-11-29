@@ -7,6 +7,11 @@
 #include <QQuickWindow>
 #include <QSGImageNode>
 #include <QSGTexture>
+#include <QSGTransformNode>
+#include <QBuffer>
+#include <QMatrix4x4>
+#include <QTransform>
+#include <QtMath>
 
 #include <vlc/vlc.h>
 
@@ -31,7 +36,11 @@ void VideoSurface::setPlayer(VlcPlayer *player)
     if (m_player == player)
         return;
     detach();
+    if (m_player)
+        disconnect(m_player, nullptr, this, nullptr);
     m_player = player;
+    if (m_player) // a subtitle-style change replaces the libVLC player: hook the new one
+        connect(m_player, &VlcPlayer::engineRestarted, this, &VideoSurface::attach, Qt::DirectConnection);
     attach();
     emit playerChanged();
 }
@@ -148,7 +157,8 @@ void VideoSurface::displayCallback(void *opaque, void *)
 
 QSGNode *VideoSurface::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
 {
-    auto *node = static_cast<QSGImageNode *>(oldNode);
+    auto *root = static_cast<QSGTransformNode *>(oldNode);
+    auto *node = root ? static_cast<QSGImageNode *>(root->firstChild()) : nullptr;
 
     QImage frame;
     bool dirty = false;
@@ -164,14 +174,17 @@ QSGNode *VideoSurface::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     }
 
     if (frame.isNull() || width() <= 0 || height() <= 0) {
-        delete node;
+        delete root; // deletes the image node too
         return nullptr;
     }
 
-    if (!node) {
+    if (!root) {
+        root = new QSGTransformNode;
         node = window()->createImageNode();
         node->setOwnsTexture(true);
         node->setFiltering(QSGTexture::Linear);
+        node->setFlag(QSGNode::OwnedByParent);
+        root->appendChildNode(node);
         dirty = true;
     }
     if (dirty || !node->texture())
@@ -180,10 +193,19 @@ QSGNode *VideoSurface::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     // Crop decoder padding, apply aspect/crop/fill, then letterbox inside the item.
     if (!visible.isValid() || visible.width() > frame.width() || visible.height() > frame.height())
         visible = frame.size();
-    const Placement p = place(QSizeF(visible), sampleAspect, parseRatio(m_aspect), parseRatio(m_crop), m_fill, size());
+    const Placement p = placeOriented(QSizeF(visible), sampleAspect, parseRatio(m_aspect), parseRatio(m_crop), m_fill,
+                                      m_orientation, size());
     node->setRect(p.target);
     node->setSourceRect(p.source);
-    return node;
+
+    // Rotate and mirror about the item's centre.
+    QMatrix4x4 m;
+    m.translate(float(width() / 2), float(height() / 2));
+    m.rotate(float(m_orientation), 0, 0, 1);
+    m.scale(m_flipH ? -1.f : 1.f, m_flipV ? -1.f : 1.f);
+    m.translate(float(-width() / 2), float(-height() / 2));
+    root->setMatrix(m);
+    return root;
 }
 
 // GUI thread: ask libVLC for the visible picture size and the sample aspect ratio of the video track.
@@ -349,10 +371,144 @@ QString VideoSurface::saveSnapshot(const QString &directory) const
     if (std::abs(stretch - 1.0) > 0.01)
         picture = picture.scaled(qRound(picture.width() * stretch), picture.height(), Qt::IgnoreAspectRatio,
                                  Qt::SmoothTransformation);
+    // Same order as on screen: mirror, then rotate.
+    picture = picture.mirrored(m_flipH, m_flipV);
+    if (m_orientation != 0)
+        picture = picture.transformed(QTransform().rotate(m_orientation));
 
     if (!QDir().mkpath(directory))
         return {};
     const QString file = QDir(directory).filePath(
         QStringLiteral("vlcxsnap-%1.png").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HH'h'mm'm'ss's'zzz"))));
     return picture.convertToFormat(QImage::Format_RGB888).save(file) ? file : QString();
+}
+
+// ---- Rotation, mirroring -------------------------------------------------------------------
+
+VideoSurface::Placement VideoSurface::placeOriented(QSizeF visible, double sampleAspect, double aspectOverride,
+                                                    double cropRatio, bool fill, int orientation, QSizeF itemSize)
+{
+    const bool sideways = orientation == 90 || orientation == 270;
+    Placement p = place(visible, sampleAspect, aspectOverride, cropRatio, fill, sideways ? itemSize.transposed() : itemSize);
+    if (sideways)
+        p.target = QRectF((itemSize.width() - p.target.width()) / 2.0, (itemSize.height() - p.target.height()) / 2.0,
+                          p.target.width(), p.target.height());
+    return p;
+}
+
+void VideoSurface::setOrientation(int degrees)
+{
+    const int d = ((degrees % 360) + 360) % 360;
+    const int snapped = (d / 90) * 90;
+    if (snapped == m_orientation)
+        return;
+    m_orientation = snapped;
+    emit geometryChanged();
+    update();
+}
+
+void VideoSurface::setFlipHorizontal(bool on)
+{
+    if (on == m_flipH)
+        return;
+    m_flipH = on;
+    emit geometryChanged();
+    update();
+}
+
+void VideoSurface::setFlipVertical(bool on)
+{
+    if (on == m_flipV)
+        return;
+    m_flipV = on;
+    emit geometryChanged();
+    update();
+}
+
+QVariantMap VideoSurface::captureSettings() const
+{
+    return { { QStringLiteral("aspectRatio"), m_aspect }, { QStringLiteral("crop"), m_crop },
+             { QStringLiteral("fill"), m_fill }, { QStringLiteral("orientation"), m_orientation },
+             { QStringLiteral("flipHorizontal"), m_flipH }, { QStringLiteral("flipVertical"), m_flipV } };
+}
+
+void VideoSurface::applySettings(const QVariantMap &s)
+{
+    if (s.contains(QStringLiteral("aspectRatio")))
+        setAspectRatio(s.value(QStringLiteral("aspectRatio")).toString());
+    if (s.contains(QStringLiteral("crop")))
+        setCrop(s.value(QStringLiteral("crop")).toString());
+    if (s.contains(QStringLiteral("fill")))
+        setFill(s.value(QStringLiteral("fill")).toBool());
+    if (s.contains(QStringLiteral("orientation")))
+        setOrientation(s.value(QStringLiteral("orientation")).toInt());
+    if (s.contains(QStringLiteral("flipHorizontal")))
+        setFlipHorizontal(s.value(QStringLiteral("flipHorizontal")).toBool());
+    if (s.contains(QStringLiteral("flipVertical")))
+        setFlipVertical(s.value(QStringLiteral("flipVertical")).toBool());
+}
+
+// ---- Adjustment previews -------------------------------------------------------------------
+
+// Mirrors VLC's adjust filter (modules/video_filter/adjust.c): contrast about mid-grey plus brightness
+// offset and gamma on luma; hue rotation and saturation on chroma.
+QImage VideoSurface::applyAdjust(const QImage &image, const QVariantMap &adjust)
+{
+    const double b = adjust.value(QStringLiteral("brightness"), 1.0).toDouble();
+    const double c = adjust.value(QStringLiteral("contrast"), 1.0).toDouble();
+    const double s = adjust.value(QStringLiteral("saturation"), 1.0).toDouble();
+    const double h = qDegreesToRadians(adjust.value(QStringLiteral("hue"), 0.0).toDouble());
+    const double g = std::max(0.01, adjust.value(QStringLiteral("gamma"), 1.0).toDouble());
+
+    uint8_t luma[256];
+    const double cont = c * 255.0;
+    const double lum = (b - 1.0) * 255.0 + 128.0 - cont / 2.0;
+    for (int i = 0; i < 256; ++i) {
+        const double y = std::clamp(lum + cont * i / 256.0, 0.0, 255.0);
+        luma[i] = uint8_t(std::clamp(std::pow(y / 255.0, 1.0 / g) * 255.0, 0.0, 255.0));
+    }
+    const double cosH = std::cos(h) * s, sinH = std::sin(h) * s;
+
+    QImage out = image.convertToFormat(QImage::Format_RGB32);
+    for (int yRow = 0; yRow < out.height(); ++yRow) {
+        auto *px = reinterpret_cast<QRgb *>(out.scanLine(yRow));
+        for (int x = 0; x < out.width(); ++x) {
+            const double r = qRed(px[x]), gr = qGreen(px[x]), bl = qBlue(px[x]);
+            // BT.601 full range
+            const double Y = 0.299 * r + 0.587 * gr + 0.114 * bl;
+            const double U = -0.168736 * r - 0.331264 * gr + 0.5 * bl;
+            const double V = 0.5 * r - 0.418688 * gr - 0.081312 * bl;
+            const double y2 = luma[int(std::clamp(Y, 0.0, 255.0))];
+            const double u2 = U * cosH + V * sinH;
+            const double v2 = V * cosH - U * sinH;
+            px[x] = qRgb(int(std::clamp(y2 + 1.402 * v2, 0.0, 255.0)),
+                         int(std::clamp(y2 - 0.344136 * u2 - 0.714136 * v2, 0.0, 255.0)),
+                         int(std::clamp(y2 + 1.772 * u2, 0.0, 255.0)));
+        }
+    }
+    return out;
+}
+
+QString VideoSurface::previewDataUrl(const QVariantMap &adjust, int width) const
+{
+    QImage frame;
+    QSize visible;
+    {
+        QMutexLocker lock(&m_mutex);
+        frame = m_readyBuffer;
+        visible = m_visibleSize;
+    }
+    if (frame.isNull() || !m_hasFrame || width <= 0)
+        return {};
+    if (visible.isValid() && visible.width() <= frame.width() && visible.height() <= frame.height())
+        frame = frame.copy(QRect(QPoint(0, 0), visible));
+    const QSize tile(width, width * 9 / 16);
+    QImage scaled = frame.scaled(tile, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    scaled = scaled.copy((scaled.width() - tile.width()) / 2, (scaled.height() - tile.height()) / 2, tile.width(), tile.height());
+
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    applyAdjust(scaled, adjust).save(&buffer, "JPG", 85);
+    return QStringLiteral("data:image/jpeg;base64,") + QString::fromLatin1(bytes.toBase64());
 }

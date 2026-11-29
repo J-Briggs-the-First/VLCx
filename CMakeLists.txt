@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -29,9 +29,11 @@ qt_add_qml_module(vlcx
     RESOURCE_PREFIX /qt/qml
     SOURCES
         src/engine/VlcPlayer.h src/engine/VlcPlayer.cpp
+        src/engine/VlcPlayerEffects.cpp
         src/engine/VideoSurface.h src/engine/VideoSurface.cpp
         src/engine/MediaConverter.h src/engine/MediaConverter.cpp
         src/AppUtils.h src/AppUtils.cpp
+        src/presets/PresetStore.h src/presets/PresetStore.cpp
         src/util/TimeFormat.h
     QML_FILES
         qml/Main.qml
@@ -64,10 +66,24 @@ qt_add_qml_module(vlcx
         qml/dialogs/CaptureDialog.qml
         qml/dialogs/ConvertDialog.qml
         qml/dialogs/AboutDialog.qml
+        qml/controls/VTabButton.qml
+        qml/controls/VSlider.qml
+        qml/sidebar/SidebarSection.qml
+        qml/sidebar/SliderSetting.qml
+        qml/sidebar/ChipGroup.qml
+        qml/sidebar/LabeledRow.qml
+        qml/sidebar/ColorField.qml
+        qml/sidebar/EqCurve.qml
+        qml/sidebar/PlaybackPage.qml
+        qml/sidebar/VideoPage.qml
+        qml/sidebar/AudioPage.qml
+        qml/sidebar/SubtitlesPage.qml
+        qml/sidebar/PresetBar.qml
+        qml/sidebar/MediaSidebar.qml
 )
 
 target_compile_definitions(vlcx PRIVATE VLCX_VERSION="${PROJECT_VERSION}")
-target_include_directories(vlcx PRIVATE src src/engine)
+target_include_directories(vlcx PRIVATE src src/engine src/presets)
 target_link_libraries(vlcx PRIVATE
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
     PkgConfig::LIBVLC

@@ -9,7 +9,10 @@
 #include <QUrl>
 #include <QHash>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
+#include <QVariantMap>
+#include <QVector>
 #include <QtQml/qqmlregistration.h>
 
 struct libvlc_instance_t;
@@ -61,6 +64,27 @@ class VlcPlayer : public QObject {
     Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY playlistModeChanged)
     Q_PROPERTY(int stereoMode READ stereoMode WRITE setStereoMode NOTIFY stereoModeChanged)    // libvlc_audio_output_channel_t
     Q_PROPERTY(QVariantList recentMedia READ recentMedia NOTIFY recentMediaChanged)          // [{ url, name }]
+
+    // ---- Media sidebar (brief §5) ----
+    // Preferred track languages: an ISO 639 code ("eng", "fr") or a name ("English"). Applied once per item.
+    // "none" for subtitles means "start with subtitles off". Empty = libVLC's choice.
+    Q_PROPERTY(QString preferredAudioLanguage READ preferredAudioLanguage WRITE setPreferredAudioLanguage NOTIFY languagesChanged)
+    Q_PROPERTY(QString preferredSubtitleLanguage READ preferredSubtitleLanguage WRITE setPreferredSubtitleLanguage NOTIFY languagesChanged)
+    // Sleep timer: seconds left, 0 = off, -1 = "at the end of this item".
+    Q_PROPERTY(int sleepRemaining READ sleepRemaining NOTIFY sleepTimerChanged)
+    // A→B loop points in ms, -1 = unset.
+    Q_PROPERTY(qint64 loopA READ loopA NOTIFY abLoopChanged)
+    Q_PROPERTY(qint64 loopB READ loopB NOTIFY abLoopChanged)
+    // Equalizer: 10 bands in dB (-20..20), preamp in dB, preset index or -1 for custom.
+    Q_PROPERTY(bool equalizerEnabled READ equalizerEnabled WRITE setEqualizerEnabled NOTIFY equalizerChanged)
+    Q_PROPERTY(QVariantList equalizerBands READ equalizerBands NOTIFY equalizerChanged)
+    Q_PROPERTY(double equalizerPreamp READ equalizerPreamp WRITE setEqualizerPreamp NOTIFY equalizerChanged)
+    Q_PROPERTY(int equalizerPreset READ equalizerPreset NOTIFY equalizerChanged)
+    // Picture adjustments (VLC's adjust filter): brightness/contrast 0..2, saturation 0..3, hue -180..180, gamma 0.01..10.
+    Q_PROPERTY(QVariantMap adjust READ adjust NOTIFY adjustChanged)
+    Q_PROPERTY(QString deinterlace READ deinterlace WRITE setDeinterlace NOTIFY deinterlaceChanged) // "" = off
+    // Subtitle text style. Applying it restarts the engine and keeps position and tracks.
+    Q_PROPERTY(QVariantMap subtitleStyle READ subtitleStyle NOTIFY subtitleStyleChanged)
 
 public:
     explicit VlcPlayer(QObject *parent = nullptr);
@@ -119,6 +143,29 @@ public:
     // Playback speeds offered by the menus and the + / - hotkeys (VLC-like steps).
     static const QList<double> &rateSteps();
 
+    QString preferredAudioLanguage() const { return m_prefAudioLang; }
+    void setPreferredAudioLanguage(const QString &lang);
+    QString preferredSubtitleLanguage() const { return m_prefSubLang; }
+    void setPreferredSubtitleLanguage(const QString &lang);
+    int sleepRemaining() const;
+    qint64 loopA() const { return m_loopA; }
+    qint64 loopB() const { return m_loopB; }
+    bool equalizerEnabled() const { return m_eqEnabled; }
+    void setEqualizerEnabled(bool on);
+    QVariantList equalizerBands() const;
+    double equalizerPreamp() const { return m_eqPreamp; }
+    void setEqualizerPreamp(double db);
+    int equalizerPreset() const { return m_eqPreset; }
+    QVariantMap adjust() const;
+    QString deinterlace() const { return m_deinterlace; }
+    void setDeinterlace(const QString &mode);
+    QVariantMap subtitleStyle() const { return m_subStyle; }
+
+    // Matching rule for preferred languages, exposed for tests: code ("eng"/"en"), or name inside the label.
+    static bool languageMatches(const QString &preferred, const QString &trackLanguage, const QString &trackName);
+    // libVLC options for a subtitle style map (see setSubtitleStyle), exposed for tests.
+    static QStringList styleArguments(const QVariantMap &style);
+
     // For VideoSurface only (same engine folder); never exposed to QML.
     libvlc_media_player_t *handle() const { return m_player; }
 
@@ -154,6 +201,34 @@ public:
     // Name of the selected track in a list, for the OSD.
     Q_INVOKABLE QString trackName(const QVariantList &tracks, int id) const;
 
+    // Sleep timer: minutes > 0 pauses after that long; -1 pauses at the end of the current item; 0 cancels.
+    Q_INVOKABLE void setSleepTimer(int minutes);
+    Q_INVOKABLE void setSleepTimerSeconds(int seconds); // finer control, used by tests
+    // A→B loop like VLC: first call sets A, second sets B, third clears. Returns "a", "ab" or "".
+    Q_INVOKABLE QString toggleAbLoop();
+    Q_INVOKABLE void clearAbLoop();
+
+    Q_INVOKABLE QVariantList equalizerPresets() const;      // [{ index, name, bands: [dB…], preamp }]
+    Q_INVOKABLE QVariantList equalizerFrequencies() const;  // Hz for each band
+    Q_INVOKABLE void setEqualizerPreset(int index);
+    Q_INVOKABLE void setEqualizerBand(int band, double db);
+
+    Q_INVOKABLE void setAdjust(const QString &name, double value); // "brightness", "contrast", "saturation", "hue", "gamma"
+    Q_INVOKABLE void resetAdjust();
+    Q_INVOKABLE QStringList deinterlaceModes() const;
+
+    // Media information for the sidebar: [{ section, label, value }]
+    Q_INVOKABLE QVariantList mediaInfo() const;
+
+    // Keys: size ("auto" | "smaller" | "small" | "normal" | "large" | "larger"), fontSize (px, 0 = relative),
+    // color / outlineColor / backgroundColor ("#RRGGBB"), outline ("none"|"thin"|"normal"|"thick"),
+    // backgroundOpacity (0..255), bold (bool), font (family), margin (px from the bottom).
+    Q_INVOKABLE void setSubtitleStyle(const QVariantMap &style);
+
+    // Everything a preset stores, and applying it back (brief §5 "presets per show").
+    Q_INVOKABLE QVariantMap captureSettings() const;
+    Q_INVOKABLE void applySettings(const QVariantMap &settings);
+
     // Hotkeys + / - / = : step the speed and return the new rate.
     Q_INVOKABLE double faster();
     Q_INVOKABLE double slower();
@@ -182,6 +257,16 @@ signals:
     void playlistModeChanged();
     void stereoModeChanged();
     void recentMediaChanged();
+    void languagesChanged();
+    void sleepTimerChanged();
+    void sleepTimerFired();
+    void abLoopChanged();
+    void equalizerChanged();
+    void adjustChanged();
+    void deinterlaceChanged();
+    void subtitleStyleChanged();
+    // The libVLC instance was replaced (subtitle style). VideoSurface re-attaches on this.
+    void engineRestarted();
 
 private:
     static void handleEvent(const libvlc_event_t *event, void *opaque);
@@ -190,6 +275,14 @@ private:
     void setError(const QString &error);
     void applyAudioState();
     bool expandSubitems();
+    bool createEngine();
+    void destroyEngine();
+    void restartEngine();
+    void applyEngineState();     // equalizer, adjust, deinterlace, rate: after (re)start and on Playing
+    void applyEqualizer();
+    void applyAdjust();
+    void applyPreferredTracks();
+    void applyDelays();
     void rememberRecent(const QUrl &url, const QString &name);
     int nextIndex() const;
 
@@ -226,4 +319,34 @@ private:
     bool m_shuffle = false;
     int m_stereoMode = 0;          // 0 = leave libVLC's choice
     QStringList m_recent;          // most recent first, stored as "url\tname"
+
+    QString m_prefAudioLang;
+    QString m_prefSubLang;
+    bool m_audioLangPending = false;   // preferred language still to apply for this item
+    bool m_subLangPending = false;
+    QHash<int, QString> m_trackLanguages; // ES id → ISO 639 code, for preferred-language matching
+
+    QTimer m_sleepTimer;               // single shot: pause when it fires
+    QTimer m_sleepTick;                // 1 s: refreshes sleepRemaining
+    bool m_sleepAtEnd = false;
+
+    qint64 m_loopA = -1;
+    qint64 m_loopB = -1;
+
+    bool m_eqEnabled = false;
+    QVector<double> m_eqBands;         // dB
+    double m_eqPreamp = 0;
+    int m_eqPreset = -1;
+
+    bool m_adjustEnabled = false;
+    double m_brightness = 1.0, m_contrast = 1.0, m_saturation = 1.0, m_hue = 0.0, m_gamma = 1.0;
+    QString m_deinterlace;
+
+    QVariantMap m_subStyle;
+    // Restoring after an engine restart
+    bool m_restoring = false;
+    qint64 m_restoreTime = 0;
+    int m_restoreAudio = -1;
+    int m_restoreSub = -2;             // -2 = nothing to restore
+    bool m_restorePaused = false;
 };
