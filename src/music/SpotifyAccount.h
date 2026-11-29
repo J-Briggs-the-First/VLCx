@@ -49,6 +49,8 @@ class SpotifyAccount : public QObject {
     Q_PROPERTY(QString userName READ userName NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString status READ status NOTIFY busyChanged)        // what it's doing, in words
+    // Reading a playlist: share read so far (0…1), or -1 when unknown.
+    Q_PROPERTY(double progress READ progress NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     // Your playlists and Liked Songs: [{ id, name, owner, count, image, snapshot, readable, why }]; Liked Songs is
     // id "liked". readable is false for playlists you follow but don't own or collaborate on (Spotify
@@ -71,6 +73,7 @@ public:
     QString userName() const { return m_userName; }
     bool busy() const { return m_pending > 0; }
     QString status() const { return m_status; }
+    double progress() const { return m_progress; }
     QString error() const { return m_error; }
     QVariantList playlists() const { return m_playlists; }
     QVariantList importProblems() const { return m_importProblems; }
@@ -87,6 +90,10 @@ public:
     // Reads the chosen playlists ("liked" = Liked Songs) and saves each into the library, which matches
     // them to your files. Emits importFinished.
     Q_INVOKABLE void importPlaylists(const QStringList &ids);
+    // Cover art: Spotify's pictures are saved to the cache after an import (so they show at once and
+    // offline). imageSource gives the cached copy when there is one, else the web address.
+    Q_INVOKABLE QString imageSource(const QString &url) const;
+    static QString imageCacheDir();
     // Links for gaps (phase 8): the track in Spotify, a YouTube Music search, store searches.
     Q_INVOKABLE static QUrl spotifyTrackUrl(const QString &trackId);
     Q_INVOKABLE static QUrl youTubeMusicSearchUrl(const QString &artist, const QString &title);
@@ -103,6 +110,7 @@ public:
     static QString codeChallenge(const QString &verifier);
 
 signals:
+    void imagesCached();
     void clientIdChanged();
     void stateChanged();
     void busyChanged();
@@ -129,6 +137,10 @@ private:
     void getAllPages(const QUrl &first, QJsonArray *into, std::function<void()> done,
                      std::function<void(int, const QString &)> failed = {});
     void importNext();
+    void cacheImages(const QStringList &urls);
+    void downloadNextImage();
+    QStringList m_imageQueue;
+    int m_imageDownloads = 0;
 
     QNetworkAccessManager *m_net = nullptr;
     QTcpServer *m_listener = nullptr;
@@ -152,6 +164,8 @@ private:
     QString m_refreshToken;
     QDateTime m_expires;
 
+    QString m_readingName;     // playlist being read, for the status line
+    double m_progress = -1;
     QStringList m_importQueue;
     int m_imported = 0;
     int m_importedTracks = 0;

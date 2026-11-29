@@ -184,9 +184,10 @@ VMenu {
     VMenu {
         title: qsTr("Playlist")
         iconName: "queue"
-        VMenuItem { text: qsTr("No loop"); selected: root.player.loopMode === "off"; onTriggered: root.app.setLoop("off") }
-        VMenuItem { text: qsTr("Loop all"); iconName: "loop"; keyText: Hotkeys.labels.loop; selected: root.player.loopMode === "all"; onTriggered: root.app.setLoop("all") }
-        VMenuItem { text: qsTr("Loop one"); iconName: "loop"; selected: root.player.loopMode === "one"; onTriggered: root.app.setLoop("one") }
+        VMenuItem { text: qsTr("Repeat off"); selected: root.player.loopMode === "off"; onTriggered: root.app.setLoop("off") }
+        VMenuItem { text: qsTr("Repeat playlist"); iconName: "loop"; keyText: Hotkeys.labels.loop; selected: root.player.loopMode === "all"; onTriggered: root.app.setLoop("all") }
+        VMenuItem { text: qsTr("Repeat album"); iconName: "loop"; selected: root.player.loopMode === "album"; onTriggered: root.app.setLoop("album") }
+        VMenuItem { text: qsTr("Repeat song"); iconName: "loop"; selected: root.player.loopMode === "one"; onTriggered: root.app.setLoop("one") }
         VMenuSeparator {}
         VMenuItem { text: qsTr("Shuffle"); iconName: "shuffle"; keyText: Hotkeys.labels.random; selected: root.player.shuffle; onTriggered: root.app.toggleShuffle() }
     }

@@ -446,9 +446,43 @@ expect library.spotifyTracks("roadtrip")[3].state === "linked"
 # Play: the songs you have, in Spotify's order
 click 458 274
 wait 1500
-expect !libraryOpen
+# Music keeps you in the library: the now-playing strip shows the song above the bar.
+expect libraryOpen
+expect nowStrip.visible
 expect player.queueCount === 4
 expect player.title === "01 Highway.mp3" || player.metadata.title === "Highway"
+# Shuffle and repeat sit beside the play controls for music; repeat cycles playlist → album → song
+expect controlBar.music
+eval setLoop("album")
+expect player.loopMode === "album"
+eval toggleShuffle()
+expect player.shuffle
+shot 47-music-keeps-library
+eval toggleShuffle()
+eval setLoop("off")
+# The full now-playing screen, with the aurora; Esc goes back to the library
+eval closeLibrary()
+wait 2500
+expect !libraryOpen
+shot 48-now-playing-aurora
+key Esc
+wait 600
+expect libraryOpen
+# On the desktop bus: VLCx's media controls (MPRIS) answer, on the check's private bus
+expect mpris.registered
+expect mpris.metadata().hasOwnProperty("xesam:title")
+# Playlist tiles: your own name (kept across syncs) and order
+eval library.renameSpotifyPlaylist("roadtrip", "Road Trip 2026")
+expect library.spotifyPlaylist("roadtrip").name === "Road Trip 2026"
+eval library.moveSpotifyPlaylist("roadtrip", 0)
+expect library.spotifyPlaylists()[0].id === "roadtrip"
+eval libraryView.go("music:playlists")
+wait 900
+rclick 330 300
+wait 600
+shot 49-playlist-tile-menu
+key Esc
+wait 300
 # Liked songs and an album page
 eval library.setLiked(library.browse("music:songs")[0].path, true)
 eval openLibrary("music:liked")
@@ -456,7 +490,7 @@ wait 900
 expect library.browse("music:liked").length === 1
 eval libraryView.go("music:album:The Seek Bars\tNight Drive")
 wait 1500
-shot 47-music-album
+shot 50-music-album
 eval openLibrary("")
 key Esc
 wait 400

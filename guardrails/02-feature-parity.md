@@ -20,7 +20,8 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Fullscreen | Top bar, right (as in `Player.png`), F, double-click | §2 | done |
 | Playback speed, faster/slower | Sidebar → Playback (slider and presets); right-click → Playback → Speed; `+` `-` `=` | §5 | done |
 | Frame by frame (E) | Hotkey, right-click → Playback | §3 | planned |
-| Loop / random | Queue panel header, right-click → Playlist; L / R | §6 | done |
+| Loop / random | Repeat off / playlist / **album** / song and a true shuffle (every item once): bar buttons for music, queue panel, right-click → Playlist, sidebar; L / R | §6 | done (album repeat and Fisher-Yates shuffle 0.12.0) |
+| D-Bus / MPRIS control, remote | MPRIS 2 (media keys, desktop media panel, lock screen, `playerctl`) and `org.vlcx.VLCx`; `vlcx --remote <command>` | — | done (0.12.0) |
 | A→B loop | Sidebar → Playback → Repeat | §5 | done |
 | Reverse playback | Sidebar → Playback (shown disabled) | §5 | blocked: libVLC 3 cannot play most formats backwards |
 | Sleep timer (minutes or end of item) | Sidebar → Playback | §5 | done |

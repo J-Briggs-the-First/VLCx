@@ -26,6 +26,7 @@
   - sign-in is OAuth with PKCE in your browser: VLCx never sees your password, and there is no client secret;
   - the refresh token lives in `~/.local/share/VLCx/VLCx/spotify.json` with permissions 0600, and *Disconnect* deletes it;
   - track and cover pictures load from Spotify's servers only for imported playlists.
+- **Desktop controls (MPRIS)** are on the session bus only, so only programs of the same user on this computer see them: what's playing and the controls. Turn them off in Settings → General → Desktop.
 - **No downloading or ripping** of Spotify, YouTube or any other service's audio, ever. It breaks their terms and copies copyrighted music. For gaps, VLCx offers: play it there, link a file you own, or search a store.
 - Watch history, recents and progress stay on this computer. They can be cleared (Settings → Privacy, Library → Recent → ⋯ → Clear history, and ⋯ → Recent media → Clear) and turned off in Settings → Privacy. Thumbnails, seek-bar pictures and waveforms can be cleared there too (Clear thumbnails), and seek-bar pictures switched off. Bookmarks stay until you remove them. With history off, nothing new is written: no progress, no "continue watching".
 - The library only reads the folders you add. It never moves, renames or deletes media files.

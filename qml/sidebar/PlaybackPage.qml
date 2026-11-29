@@ -95,11 +95,12 @@ ColumnLayout {
     SidebarSection {
         title: qsTr("Repeat")
         LabeledRow {
-            label: qsTr("Loop")
+            label: qsTr("Repeat")
             ChipGroup {
-                width: 200
-                columns: 3
-                model: [{ value: "off", label: qsTr("Off") }, { value: "all", label: qsTr("All") }, { value: "one", label: qsTr("One") }]
+                width: 230
+                columns: 4
+                model: [{ value: "off", label: qsTr("Off") }, { value: "all", label: qsTr("Playlist") },
+                        { value: "album", label: qsTr("Album") }, { value: "one", label: qsTr("Song") }]
                 current: root.player.loopMode
                 onPicked: (v) => root.player.loopMode = v
             }

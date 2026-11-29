@@ -9,6 +9,11 @@
 # Needs: ffmpeg; optional xvfb (sudo apt-get install xvfb) for the real X11 path.
 set -euo pipefail
 
+# Run on a private D-Bus session, so VLCx's desktop controls (MPRIS) never appear on your own desktop.
+if [ -z "${VLCX_PRIVATE_BUS:-}" ] && command -v dbus-run-session >/dev/null; then
+    VLCX_PRIVATE_BUS=1 exec dbus-run-session -- "$0" "$@"
+fi
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(realpath -m "${1:-$ROOT/preview/screens}")"
 APP="$ROOT/build/vlcx"

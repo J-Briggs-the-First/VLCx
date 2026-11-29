@@ -14,9 +14,13 @@
 //   eval <qml expression>     (runs it for its effect, e.g. to fill the queue)
 //
 // Lines starting with # are comments. ${DEMO} expands to the --ui-demo directory.
+// With VLCX_UI_TIMING=1, each command's own time and the longest event-loop stall since the previous
+// command are printed ("ui-script: 12 ms, stall 840 ms: eval …"), to find what freezes the window.
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 #include <QStringList>
 
 class QQuickWindow;
@@ -43,5 +47,9 @@ private:
     QString m_format;       // "png" or "jpg" (smaller, for galleries kept in the repository)
     int m_next = 0;
     int m_failures = 0;
+    bool m_timing = false;
+    QTimer m_ticker;            // 20 ms heartbeat; lateness = how long the event loop was blocked
+    QElapsedTimer m_lastTick;
+    qint64 m_maxStall = 0;
     int m_checks = 0;
 };

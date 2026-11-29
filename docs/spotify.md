@@ -70,6 +70,8 @@ Problems? Turn on Settings → General → Diagnostics → *Save a log*, reprodu
 | Dialog, playlist page (red gaps), tiles | `qml/music/SpotifyDialog.qml`, `qml/library/SpotifyPlaylistPage.qml`, `MusicPlaylistsPage.qml` |
 | A stand-in Spotify with the 2026 shapes and the awkward cases (403 followed playlist, 401 expired token, 429, unregistered user, local files, episodes, removed songs) | `tools/fake-spotify.py`, used by `tst_library` and `tools/ui-check.sh`. Tests never reach the real service. |
 
+Performance: a large import (tested with 1,500 songs against 1,500 local files) reads page by page with a progress line. Matching runs on a worker thread, ranking candidate files by shared title words and fully scoring only the best 40, and finishes in seconds without freezing the window. Cover art is downloaded once into the cache (`spotify-art/`) and shown from there.
+
 Privacy (guardrails/07):
 - off until you connect;
 - read-only scopes;

@@ -28,7 +28,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.11.0: a complete Linux player that installs like any other app, with music like a streaming app and Spotify import.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
+**v0.12.0: a complete Linux player that installs like any other app, with music like a streaming app, Spotify import and desktop media controls.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -89,6 +89,12 @@ The redesign in brief:
   - **Import from Spotify** (Music → Playlists, or Settings → Library): connect once (read only, sign-in in your browser), pick Liked Songs and playlists, and VLCx rebuilds them from **your own files**, in Spotify's order, matching by title, artist and length.
   - **Gaps in red**, each with *Play in Spotify*, *Play in YouTube Music*, *Choose the file…* and *Find it in a store*. Likely matches are amber, for you to confirm. Your choices survive re-syncs.
   - Nothing is downloaded from Spotify or YouTube (see guardrails/07).
+- **Music that stays out of the way, and the desktop** (0.12):
+  - **Playing music keeps you in the library**, with a now-playing strip. The full screen has an **aurora** that moves with the music, and Esc goes back.
+  - **Shuffle** (a real one) and **repeat playlist / album / song** sit beside the play button.
+  - **Big playlists are fast:** a 1,500-song import is matched in the background with a progress bar, songs start sooner (300 ms file buffer), and switching songs no longer stalls.
+  - **Playlist tiles** can be renamed, given a new cover or reordered. Spotify's cover art is cached, and used for your files that have none.
+  - **Desktop media controls (MPRIS):** media keys, the desktop's media panel, the lock screen and `playerctl`. `vlcx --remote play-pause|next|info|…` works from a terminal.
 
 Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 
@@ -215,6 +221,7 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 | Ctrl+P | Settings (VLC's Preferences) |
 | F1 | Keyboard shortcuts |
 | Ctrl+Q | Quit |
+| Media keys, `vlcx --remote …` | Play/pause, next, previous, stop, volume… from the desktop or a terminal |
 
 ### Developer options
 
@@ -247,6 +254,8 @@ src/library/  Library (SQLite: folders, media, history, playlists, streams, pins
               grabs), SeekPreview (seek-bar pictures)
 src/models/   QueueModel, SubtitleCues (subtitle file timing for the timeline)
 src/music/    TrackMatcher (local file ↔ Spotify track), SpotifyAccount (PKCE sign-in, read-only import)
+src/visual/   Aurora (the now-playing northern lights)
+src/platform/ Mpris (D-Bus: MPRIS 2 and org.vlcx.VLCx)
 src/util/     small pure helpers (unit-tested)
 qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/, library/, queue/, settings/
 tests/        QtTest suites run by ctest

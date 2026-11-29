@@ -158,6 +158,24 @@ VLCx needs **Qt 6.4 or newer** and **libVLC 3.0**. libVLC 4 isn't supported yet 
 
 ---
 
+## Control VLCx from the desktop or a terminal
+
+While VLCx runs, it appears in your desktop's media controls (GNOME's top bar, KDE's media widget, the lock screen), and media keys and headset buttons work. Under the hood this is the standard MPRIS 2 interface on D-Bus. It can be turned off in Settings → General → Desktop.
+
+From a terminal:
+
+```bash
+vlcx --remote play-pause
+```
+
+The commands are `play`, `pause`, `play-pause`, `stop`, `next`, `previous`, `volume-up`, `volume-down`, `mute`, `jump <seconds>`, `bookmark`, `fullscreen`, `screenshot`, `raise`, `quit` and `info`. `info` prints the title, artist, album, position, volume and queue.
+
+`playerctl` works too (`playerctl -p vlcx play-pause`), as does any MPRIS tool. The raw interface is `org.mpris.MediaPlayer2.vlcx` at `/org/mpris/MediaPlayer2`, plus `org.vlcx.VLCx` for VLCx's own commands:
+
+```bash
+busctl --user call org.mpris.MediaPlayer2.vlcx /org/mpris/MediaPlayer2 org.vlcx.VLCx Info
+```
+
 ## Troubleshooting
 
 | Problem | Fix |

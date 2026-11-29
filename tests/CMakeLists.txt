@@ -33,17 +33,33 @@ set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/library/SeekPreview.h ${PROJECT_SOURCE_DIR}/src/library/SeekPreview.cpp
     ${PROJECT_SOURCE_DIR}/src/music/TrackMatcher.h ${PROJECT_SOURCE_DIR}/src/music/TrackMatcher.cpp
     ${PROJECT_SOURCE_DIR}/src/music/SpotifyAccount.h ${PROJECT_SOURCE_DIR}/src/music/SpotifyAccount.cpp
+    ${PROJECT_SOURCE_DIR}/src/visual/Aurora.h ${PROJECT_SOURCE_DIR}/src/visual/Aurora.cpp
+    ${PROJECT_SOURCE_DIR}/src/platform/Mpris.h ${PROJECT_SOURCE_DIR}/src/platform/Mpris.cpp
 )
-find_package(Qt6 REQUIRED COMPONENTS Gui Network Quick Sql)
+find_package(Qt6 REQUIRED COMPONENTS DBus Gui Network Quick Sql)
 
 foreach(name vlcplayer units library)
     qt_add_executable(tst_${name} tst_${name}.cpp ${VLCX_TESTED_SOURCES})
     target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
     target_compile_definitions(tst_${name} PRIVATE VLCX_VERSION="${PROJECT_VERSION}" VLCX_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     target_link_libraries(tst_${name} PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Sql Qt6::Test PkgConfig::LIBVLC)
+        Qt6::Core Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Sql Qt6::Test PkgConfig::LIBVLC)
     add_test(NAME ${name} COMMAND tst_${name})
 endforeach()
 set_tests_properties(vlcplayer PROPERTIES TIMEOUT 180)
+
+# D-Bus (MPRIS 2 and org.vlcx.VLCx), on a private session bus.
+qt_add_executable(tst_mpris tst_mpris.cpp ${VLCX_TESTED_SOURCES})
+target_include_directories(tst_mpris PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_compile_definitions(tst_mpris PRIVATE VLCX_VERSION="${PROJECT_VERSION}" VLCX_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_link_libraries(tst_mpris PRIVATE
+    Qt6::Core Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Sql Qt6::Test PkgConfig::LIBVLC)
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION)
+    add_test(NAME mpris COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_mpris>)
+else()
+    add_test(NAME mpris COMMAND tst_mpris)   # skips itself without a session bus
+endif()
+set_tests_properties(mpris PROPERTIES TIMEOUT 120)
 set_tests_properties(units PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 set_tests_properties(library PROPERTIES TIMEOUT 180 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

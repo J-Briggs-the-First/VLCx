@@ -206,6 +206,7 @@ private slots:
         player.playIndex(1);
         QVERIFY(player.canNext());
         QTRY_COMPARE_WITH_TIMEOUT(player.queueIndex(), 0, 15000);
+        QCOMPARE(player.cycleLoopMode(), QStringLiteral("album"));   // L: playlist → album → song → off
         QCOMPARE(player.cycleLoopMode(), QStringLiteral("one"));
         QCOMPARE(player.cycleLoopMode(), QStringLiteral("off"));
         player.stop();
@@ -489,6 +490,69 @@ private slots:
         b.applySettings(captured);
         QCOMPARE(b.captureSettings(), captured);
         b.stop();
+    }
+
+    void shuffleAndRepeat()
+    {
+        QDir dir(m_dir.filePath("Six"));
+        QVERIFY(dir.mkpath("."));
+        QList<QUrl> urls;
+        for (int i = 0; i < 6; ++i) {
+            const QString f = dir.filePath(QStringLiteral("s%1.mkv").arg(i));
+            QFile::remove(f);
+            QVERIFY(QFile::copy(m_short, f));
+            urls.append(QUrl::fromLocalFile(f));
+        }
+        VlcPlayer player;
+        player.setAutoAdvance(false);
+
+        // Shuffle: every item once before any repeats; Previous walks back the same way.
+        player.playList(urls, 0);
+        player.setShuffle(true);
+        QList<int> seen { player.queueIndex() };
+        for (int i = 0; i < 5; ++i) {
+            QVERIFY(player.canNext());
+            player.next();
+            seen.append(player.queueIndex());
+        }
+        QCOMPARE(QSet<int>(seen.cbegin(), seen.cend()).size(), 6);
+        QVERIFY(!player.canNext());                          // repeat off: the end
+        for (int i = 4; i >= 0; --i) {
+            QVERIFY(player.canPrevious());
+            player.previous();
+            QCOMPARE(player.queueIndex(), seen.at(i));
+        }
+        // Repeat playlist: at the end a fresh order starts, never with the song that just played.
+        player.setLoopMode("all");
+        for (int i = 0; i < 5; ++i) player.next();
+        const int last = player.queueIndex();
+        QVERIFY(player.canNext());
+        player.next();
+        QVERIFY(player.queueIndex() != last);
+
+        // Repeat album: back to the album's first song in the queue; Previous at its start wraps to its end.
+        player.setShuffle(false);
+        player.setQueueAlbums({ "A", "A", "A", "B", "B", "B" });
+        player.setLoopMode("album");
+        player.playIndex(2);
+        player.next();
+        QCOMPARE(player.queueIndex(), 0);
+        player.playIndex(5);
+        player.next();
+        QCOMPARE(player.queueIndex(), 3);
+        player.previous();
+        QCOMPARE(player.queueIndex(), 5);
+        player.playIndex(1);
+        player.next();
+        QCOMPARE(player.queueIndex(), 2);                    // inside the album: just the next song
+
+        // L: off → playlist → album → song → off
+        player.setLoopMode("off");
+        QCOMPARE(player.cycleLoopMode(), QStringLiteral("all"));
+        QCOMPARE(player.cycleLoopMode(), QStringLiteral("album"));
+        QCOMPARE(player.cycleLoopMode(), QStringLiteral("one"));
+        QCOMPARE(player.cycleLoopMode(), QStringLiteral("off"));
+        player.stop();
     }
 
     void folderQueue()

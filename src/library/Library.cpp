@@ -71,6 +71,11 @@ const char *const kMigrations[] = {
                                     score REAL NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'missing',
                                     PRIMARY KEY (playlist_id, pos));
        CREATE TABLE spotify_links (track_key TEXT PRIMARY KEY, local_path TEXT NOT NULL DEFAULT '', rejected TEXT NOT NULL DEFAULT '');)",
+    // v5: your own name, cover and order for playlists (imported ones keep Spotify's as a fallback).
+    R"(ALTER TABLE spotify_playlists ADD COLUMN custom_name TEXT NOT NULL DEFAULT '';
+       ALTER TABLE spotify_playlists ADD COLUMN custom_image TEXT NOT NULL DEFAULT '';
+       ALTER TABLE playlists ADD COLUMN image TEXT NOT NULL DEFAULT '';
+       ALTER TABLE playlists ADD COLUMN pos INTEGER NOT NULL DEFAULT 0;)",
 };
 
 // Columns every media query returns, in this order (see mediaRow()).
@@ -130,6 +135,8 @@ Library::Library(QObject *parent)
 
 Library::~Library()
 {
+    if (m_matchThread)            // a background match still running: let it finish (it touches no database)
+        m_matchThread->wait();
     saveProgress(true);
     close();
 }
@@ -146,6 +153,9 @@ bool Library::open()
         return false;
     }
     QSqlQuery(db).exec(QStringLiteral("PRAGMA journal_mode=WAL"));
+    // With WAL, NORMAL is safe (no corruption; at worst the last moments are lost on a power cut) and
+    // spares an fsync on every write: saving progress and history no longer stalls the window.
+    QSqlQuery(db).exec(QStringLiteral("PRAGMA synchronous=NORMAL"));
     QSqlQuery(db).exec(QStringLiteral("PRAGMA foreign_keys=ON"));
     return migrate();
 }
@@ -947,11 +957,12 @@ QVariantList Library::playlists() const
 {
     QVariantList out;
     QSqlQuery q(QSqlDatabase::database(m_connection));
-    q.exec(QStringLiteral("SELECT p.id, p.name, COUNT(i.pos) FROM playlists p LEFT JOIN playlist_items i "
-                          "ON i.playlist_id = p.id GROUP BY p.id ORDER BY p.name COLLATE NOCASE"));
+    // Your order (moved by hand), then by name.
+    q.exec(QStringLiteral("SELECT p.id, p.name, COUNT(i.pos), p.image FROM playlists p LEFT JOIN playlist_items i "
+                          "ON i.playlist_id = p.id GROUP BY p.id ORDER BY p.pos, p.name COLLATE NOCASE"));
     while (q.next())
         out.append(QVariantMap { { QStringLiteral("id"), q.value(0).toInt() }, { QStringLiteral("name"), q.value(1).toString() },
-                                 { QStringLiteral("count"), q.value(2).toInt() } });
+                                 { QStringLiteral("count"), q.value(2).toInt() }, { QStringLiteral("image"), q.value(3).toString() } });
     return out;
 }
 
@@ -1461,6 +1472,7 @@ int Library::clearThumbnails()
     // Seek-bar previews and waveforms are pictures of your media too (Settings → Privacy).
     QDir(SeekPreview::cacheRoot()).removeRecursively();
     QDir(Waveform::cacheRoot()).removeRecursively();
+    QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/spotify-art")).removeRecursively();
     m_thumbRequested.clear();
     bump();
     return removed;

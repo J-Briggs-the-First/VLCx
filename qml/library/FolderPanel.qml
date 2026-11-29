@@ -14,7 +14,9 @@ Rectangle {
     signal closeRequested()
 
     property string location: AppUtils.folderOf(player.currentUrl)
-    readonly property var items: library.revision >= 0 ? location.length > 0 ? library.browse(location, "name") : [] : []
+    // Only while shown: hidden, it would re-read the playing song's folder (maybe thousands of files)
+    // on every song change and history update.
+    readonly property var items: visible && library.revision >= 0 && location.length > 0 ? library.browse(location, "name") : []
     readonly property string parentFolder: location.length > 1 ? location.substring(0, location.lastIndexOf("/")) || "/" : ""
 
     // Follow the playing item to its folder when it changes.

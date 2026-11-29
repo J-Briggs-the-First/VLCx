@@ -46,9 +46,19 @@ VDialog {
             if (Object.keys(root.chosen).length === 0 && root.spotify.playlists.length > 0) root.toggle("liked", true)
         }
         function onImportFinished(playlists, tracks) {
-            root.summary = root.library.spotifyPlaylists().filter(p => root.chosen[p.id])
-            root.step = "done"
+            root.awaitingMatch = true            // the summary waits for matching to finish
+            if (!root.library.matching) root.finishImport()
         }
+    }
+    property bool awaitingMatch: false
+    function finishImport() {
+        awaitingMatch = false
+        summary = library.spotifyPlaylists().filter(p => chosen[p.id])
+        step = "done"
+    }
+    Connections {
+        target: root.library
+        function onMatchingChanged() { if (root.awaitingMatch && !root.library.matching) root.finishImport() }
     }
 
     // ---- Steps indicator
@@ -298,11 +308,18 @@ VDialog {
         Layout.fillHeight: true
         Layout.alignment: Qt.AlignTop
         spacing: 8
-        Label {
+        ProgressLine {
+            objectName: "importProgress"
+            Layout.fillWidth: true
             visible: root.step === "importing"
             text: root.spotify.status || qsTr("Importing…")
-            color: Theme.accent
-            font.pixelSize: Theme.fontBody
+            value: root.spotify.progress
+        }
+        ProgressLine {
+            Layout.fillWidth: true
+            visible: root.library.matching
+            text: qsTr("Matching with your music… %1 %").arg(Math.round(root.library.matchProgress * 100))
+            value: root.library.matchProgress
         }
         Label {
             visible: root.step === "done"

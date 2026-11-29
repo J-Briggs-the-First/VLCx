@@ -7,6 +7,9 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -36,6 +39,58 @@ void messageHandler(QtMsgType type, const QMessageLogContext &context, const QSt
 }
 
 } // namespace
+
+// `vlcx --remote <command>`: talks to the running VLCx over D-Bus (MPRIS 2 and org.vlcx.VLCx), prints
+// the answer for "info", and exits. Exit code 1 if no VLCx is running.
+static int remoteCommand(const QString &command, const QStringList &args)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    const QString service = QStringLiteral("org.mpris.MediaPlayer2.vlcx");
+    const QString path = QStringLiteral("/org/mpris/MediaPlayer2");
+    QDBusInterface player(service, path, QStringLiteral("org.mpris.MediaPlayer2.Player"), bus);
+    QDBusInterface root(service, path, QStringLiteral("org.mpris.MediaPlayer2"), bus);
+    QDBusInterface vlcx(service, path, QStringLiteral("org.vlcx.VLCx"), bus);
+    if (!player.isValid()) {
+        std::fprintf(stderr, "vlcx: no VLCx is running (or its desktop controls are off in Settings → General).\n");
+        return 1;
+    }
+    static const QHash<QString, QString> playerCalls {
+        { "play", "Play" }, { "pause", "Pause" }, { "play-pause", "PlayPause" }, { "stop", "Stop" },
+        { "next", "Next" }, { "previous", "Previous" },
+    };
+    static const QHash<QString, QString> vlcxCalls {
+        { "volume-up", "VolumeUp" }, { "volume-down", "VolumeDown" }, { "mute", "ToggleMute" }, { "bookmark", "Bookmark" },
+        { "fullscreen", "ToggleFullscreen" }, { "screenshot", "Screenshot" },
+    };
+    QDBusMessage reply;
+    if (playerCalls.contains(command)) {
+        reply = player.call(playerCalls.value(command));
+    } else if (vlcxCalls.contains(command)) {
+        reply = vlcx.call(vlcxCalls.value(command));
+    } else if (command == QLatin1String("jump")) {
+        reply = vlcx.call(QStringLiteral("Jump"), args.value(0, QStringLiteral("10")).toInt());
+    } else if (command == QLatin1String("raise") || command == QLatin1String("quit")) {
+        reply = root.call(command == QLatin1String("raise") ? QStringLiteral("Raise") : QStringLiteral("Quit"));
+    } else if (command == QLatin1String("info")) {
+        const QDBusReply<QVariantMap> info = vlcx.call(QStringLiteral("Info"));
+        if (!info.isValid()) {
+            std::fprintf(stderr, "vlcx: %s\n", qPrintable(info.error().message()));
+            return 1;
+        }
+        const QVariantMap map = info.value();
+        for (auto it = map.cbegin(); it != map.cend(); ++it)
+            std::printf("%s: %s\n", qPrintable(it.key()), qPrintable(it.value().toString()));
+        return 0;
+    } else {
+        std::fprintf(stderr, "vlcx: unknown command \"%s\" (see vlcx --help)\n", qPrintable(command));
+        return 2;
+    }
+    if (reply.type() == QDBusMessage::ErrorMessage) {
+        std::fprintf(stderr, "vlcx: %s\n", qPrintable(reply.errorMessage()));
+        return 1;
+    }
+    return 0;
+}
 
 int main(int argc, char *argv[])
 {
@@ -78,9 +133,15 @@ int main(int argc, char *argv[])
         QStringLiteral("dir"), QDir::currentPath());
     const QCommandLineOption uiFormatOption(QStringLiteral("ui-format"), QStringLiteral("Screenshot format for --ui-script: png or jpg."),
         QStringLiteral("format"), QStringLiteral("png"));
+    const QCommandLineOption remoteOption(QStringLiteral("remote"),
+        QStringLiteral("Control the running VLCx, then exit: play, pause, play-pause, stop, next, previous, volume-up, volume-down, "
+                       "mute, jump (seconds, e.g. --remote jump -- -10), bookmark, fullscreen, screenshot, raise, quit, info."),
+        QStringLiteral("command"));
     parser.addOptions({ grabOption, grabAfterOption, quitAfterOption, pausedOption, panelOption, addToLibraryOption, musicOption,
-                        uiScriptOption, uiOutOption, uiDemoOption, uiFormatOption });
+                        uiScriptOption, uiOutOption, uiDemoOption, uiFormatOption, remoteOption });
     parser.process(app);
+    if (parser.isSet(remoteOption))
+        return remoteCommand(parser.value(remoteOption), parser.positionalArguments());
 
     g_previousHandler = qInstallMessageHandler(messageHandler);
 

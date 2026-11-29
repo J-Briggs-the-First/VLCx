@@ -72,6 +72,10 @@ PLAYLISTS = {
     "editorial": {"name": "Today's Top Hits", "owner": "spotify", "tracks": []},
 }
 UNREGISTERED = "--unregistered" in sys.argv
+# --big N: Liked Songs becomes N songs "Song k" by "Artist k%50" (for load and timing tests).
+if "--big" in sys.argv:
+    _n = int(sys.argv[sys.argv.index("--big") + 1])
+    LIKED[:] = [track(f"b{k:05d}", f"Song {k}", [f"Artist {k % 50}"], f"Album {k // 12}", 60) for k in range(_n)]
 ONCE = {"429": True, "401": True}
 CHALLENGES = {}
 
@@ -174,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    port = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print("ready", server.server_port, flush=True)
     server.serve_forever()

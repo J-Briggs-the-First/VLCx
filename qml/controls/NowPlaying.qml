@@ -9,8 +9,24 @@ Item {
     id: root
 
     required property VlcPlayer player
+    signal backRequested()
+    property bool auroraOn: true
+    property real level: 0               // the music's loudness now (Main: from the waveform)
+    signal auroraToggled()
     readonly property var meta: player.metadata
-    readonly property string art: meta.artworkUrl ? meta.artworkUrl.toString() : ""
+    property string fallbackArt: ""      // e.g. Spotify's album picture for a file without its own
+    readonly property string art: meta.artworkUrl ? meta.artworkUrl.toString() : fallbackArt
+
+    // Northern lights hanging below the top bar, moving with the music.
+    Aurora {
+        id: aurora
+        objectName: "aurora"
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: parent.height * 0.62
+        visible: root.auroraOn
+        running: root.visible && root.auroraOn && root.player.playing
+        level: root.level
+    }
 
     RowLayout {
         anchors.centerIn: parent
@@ -79,5 +95,22 @@ Item {
                 font.pixelSize: Theme.fontBody
             }
         }
+    }
+
+    IconButton {
+        objectName: "auroraToggle"
+        anchors { right: parent.right; top: parent.top; margins: 16 }
+        iconName: "audio"
+        active: root.auroraOn
+        tip: root.auroraOn ? qsTr("Hide the aurora") : qsTr("Show the aurora")
+        onClicked: root.auroraToggled()
+    }
+
+    // The way back (Esc does the same).
+    VButton {
+        objectName: "backToLibrary"
+        anchors { left: parent.left; top: parent.top; margins: 16 }
+        text: qsTr("‹  Back to library") + "   Esc"
+        onClicked: root.backRequested()
     }
 }

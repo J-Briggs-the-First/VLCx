@@ -514,8 +514,10 @@ void VlcPlayer::playIndex(int index)
 
 void VlcPlayer::play()
 {
-    if (m_player && hasMedia())
+    if (m_player && hasMedia()) {
+        m_stopped = false;
         libvlc_media_player_play(m_player);
+    }
 }
 
 void VlcPlayer::pause()
@@ -541,7 +543,49 @@ void VlcPlayer::stop()
         return;
     libvlc_media_player_stop(m_player);
     m_time = 0;
+    m_stopped = true;
     emit timeChanged();
+    emit playingChanged();
+}
+
+QString VlcPlayer::albumOf(int index) const
+{
+    return index >= 0 && index < m_queue.size() ? m_queue.at(index).album : QString();
+}
+
+void VlcPlayer::setQueueAlbums(const QStringList &albums)
+{
+    for (int i = 0; i < m_queue.size() && i < albums.size(); ++i)
+        m_queue[i].album = albums.at(i);
+    emit navigationChanged();
+}
+
+void VlcPlayer::reshuffleFrom(int first) const
+{
+    // Fisher-Yates over everything but `first`, which leads.
+    QVector<int> rest;
+    rest.reserve(m_queue.size());
+    for (int i = 0; i < m_queue.size(); ++i)
+        if (i != first)
+            rest.append(i);
+    for (int i = int(rest.size()) - 1; i > 0; --i)
+        std::swap(rest[i], rest[int(QRandomGenerator::global()->bounded(i + 1))]);
+    m_order = { first };
+    m_order += rest;
+    m_orderPos = 0;
+}
+
+void VlcPlayer::ensureOrder() const
+{
+    if (!m_shuffle || m_index < 0)
+        return;
+    if (m_order.size() != m_queue.size() || m_orderPos < 0 || m_orderPos >= m_order.size() || m_order.at(m_orderPos) != m_index) {
+        const int at = int(m_order.indexOf(m_index));
+        if (m_order.size() == m_queue.size() && at >= 0)
+            m_orderPos = at;                 // the user picked another item: carry on from there
+        else
+            reshuffleFrom(m_index);          // new or changed queue
+    }
 }
 
 int VlcPlayer::nextIndex() const
@@ -549,24 +593,63 @@ int VlcPlayer::nextIndex() const
     const int count = int(m_queue.size());
     if (m_index < 0 || count == 0)
         return -1;
-    if (m_shuffle && count > 1)
-        return (m_index + 1) % count; // stands for "some other item"; next() picks it at random
+    const QString album = m_loopMode == QLatin1String("album") ? albumOf(m_index) : QString();
+    if (m_shuffle && count > 1) {
+        ensureOrder();
+        for (int p = m_orderPos + 1; p < m_order.size(); ++p)
+            if (album.isEmpty() || albumOf(m_order.at(p)) == album)
+                return m_order.at(p);
+        // End of the shuffled order: repeat starts a fresh one (never the same item first).
+        if (m_loopMode == QLatin1String("all") || (m_loopMode == QLatin1String("album") && album.isEmpty()))
+            return m_order.value(0) == m_index && count > 1 ? m_order.value(1) : m_order.value(0);
+        if (!album.isEmpty())
+            for (int p = 0; p < m_order.size(); ++p)
+                if (m_order.at(p) != m_index && albumOf(m_order.at(p)) == album)
+                    return m_order.at(p);
+        return -1;
+    }
+    if (!album.isEmpty()) {
+        if (m_index + 1 < count && albumOf(m_index + 1) == album)
+            return m_index + 1;
+        int start = m_index;                 // back to the album's first song in the queue
+        while (start > 0 && albumOf(start - 1) == album)
+            --start;
+        return start;
+    }
     if (m_index + 1 < count)
         return m_index + 1;
-    if (m_loopMode == QLatin1String("all"))
+    if (m_loopMode == QLatin1String("all") || m_loopMode == QLatin1String("album"))
         return 0;
     return -1;
 }
 
+bool VlcPlayer::canPrevious() const
+{
+    if (m_shuffle) {
+        ensureOrder();
+        return m_orderPos > 0;
+    }
+    return m_index > 0 || ((m_loopMode == QLatin1String("all") || m_loopMode == QLatin1String("album")) && m_queue.size() > 1);
+}
+
 void VlcPlayer::next()
 {
-    int target = nextIndex();
+    const int target = nextIndex();
     if (target < 0)
         return;
     if (m_shuffle && m_queue.size() > 1) {
-        do
-            target = int(QRandomGenerator::global()->bounded(qint64(m_queue.size())));
-        while (target == m_index);
+        ensureOrder();
+        int at = int(m_order.indexOf(target));
+        if (at <= m_orderPos) {              // wrapped: a fresh permutation, starting from here
+            reshuffleFrom(m_index);
+            at = int(m_order.indexOf(target));
+            if (at <= 0) {                   // keep `target` right after the current item
+                m_order.removeAll(target);
+                m_order.insert(1, target);
+                at = 1;
+            }
+        }
+        m_orderPos = at;
     }
     playIndex(target);
 }
@@ -574,10 +657,24 @@ void VlcPlayer::next()
 void VlcPlayer::previous()
 {
     // Like VLC: restart the current item when more than a few seconds in.
-    if (m_time > 3000 || !canPrevious())
+    if (m_time > 3000 || !canPrevious()) {
         seek(0.0);
-    else
-        playIndex(m_index > 0 ? m_index - 1 : int(m_queue.size()) - 1);
+        return;
+    }
+    if (m_shuffle) {
+        ensureOrder();
+        playIndex(m_order.at(--m_orderPos));   // back through what played
+        return;
+    }
+    const QString album = m_loopMode == QLatin1String("album") ? albumOf(m_index) : QString();
+    if (!album.isEmpty() && (m_index == 0 || albumOf(m_index - 1) != album)) {
+        int end = m_index;                   // from the album's first song back to its last
+        while (end + 1 < m_queue.size() && albumOf(end + 1) == album)
+            ++end;
+        playIndex(end);
+        return;
+    }
+    playIndex(m_index > 0 ? m_index - 1 : int(m_queue.size()) - 1);
 }
 
 void VlcPlayer::seek(double position)
@@ -878,7 +975,7 @@ double VlcPlayer::slower()
 
 void VlcPlayer::setLoopMode(const QString &mode)
 {
-    const QString m = (mode == QLatin1String("all") || mode == QLatin1String("one")) ? mode : QStringLiteral("off");
+    const QString m = (mode == QLatin1String("all") || mode == QLatin1String("one") || mode == QLatin1String("album")) ? mode : QStringLiteral("off");
     if (m == m_loopMode)
         return;
     m_loopMode = m;
@@ -888,8 +985,10 @@ void VlcPlayer::setLoopMode(const QString &mode)
 
 QString VlcPlayer::cycleLoopMode()
 {
+    // L (VLC: off → all → one) with "album" between: off → playlist → album → song → off
     setLoopMode(m_loopMode == QLatin1String("off") ? QStringLiteral("all")
-                : m_loopMode == QLatin1String("all") ? QStringLiteral("one") : QStringLiteral("off"));
+                : m_loopMode == QLatin1String("all") ? QStringLiteral("album")
+                : m_loopMode == QLatin1String("album") ? QStringLiteral("one") : QStringLiteral("off"));
     return m_loopMode;
 }
 
@@ -898,6 +997,8 @@ void VlcPlayer::setShuffle(bool shuffle)
     if (shuffle == m_shuffle)
         return;
     m_shuffle = shuffle;
+    m_order.clear();                         // a fresh permutation from the playing item
+    m_orderPos = -1;
     emit playlistModeChanged();
     emit navigationChanged();
 }
@@ -1136,6 +1237,8 @@ void VlcPlayer::refreshMetadata()
     const QUrl art(meta(libvlc_meta_ArtworkURL));
     if (art.isLocalFile() && QFileInfo::exists(art.toLocalFile()))
         m.insert(QStringLiteral("artworkUrl"), art);
+    if (m_index >= 0 && m_index < m_queue.size() && m_queue[m_index].album.isEmpty())
+        m_queue[m_index].album = m.value(QStringLiteral("album")).toString();   // for "repeat album"
     if (m != m_meta) {
         m_meta = m;
         emit metadataChanged();

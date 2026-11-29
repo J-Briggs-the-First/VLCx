@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QLocale>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -440,6 +441,12 @@ void SpotifyAccount::getAllPages(const QUrl &first, QJsonArray *into, std::funct
     apiGet(first, [this, into, done, failed](const QJsonObject &page) {
         for (const QJsonValue &v : page.value(QStringLiteral("items")).toArray())
             into->append(v);
+        const int total = page.value(QStringLiteral("total")).toInt();
+        if (!m_readingName.isEmpty() && total > 0) {   // "Reading “Liked Songs”: 350 of 1,500 songs"
+            m_progress = std::min(1.0, double(into->size()) / total);
+            m_status = tr("Reading “%1”: %2 of %3 songs").arg(m_readingName, QLocale().toString(qsizetype(into->size())), QLocale().toString(total));
+            emit busyChanged();
+        }
         const QString next = page.value(QStringLiteral("next")).toString();
         if (next.isEmpty())
             done();
@@ -511,6 +518,18 @@ void SpotifyAccount::importPlaylists(const QStringList &ids)
 void SpotifyAccount::importNext()
 {
     if (m_importQueue.isEmpty()) {
+        m_readingName.clear();
+        m_progress = -1;
+        // Keep the covers: every playlist picture and album picture of what was imported.
+        if (m_library) {
+            QStringList urls;
+            for (const QVariant &p : m_library->spotifyPlaylists()) {
+                urls.append(p.toMap().value(QStringLiteral("image")).toString());
+                for (const QVariant &t : m_library->spotifyTracks(p.toMap().value(QStringLiteral("id")).toString()))
+                    urls.append(t.toMap().value(QStringLiteral("image")).toString());
+            }
+            cacheImages(urls);
+        }
         emit importFinished(m_imported, m_importedTracks);
         return;
     }
@@ -519,7 +538,9 @@ void SpotifyAccount::importNext()
     for (const QVariant &p : std::as_const(m_playlists))
         if (p.toMap().value(QStringLiteral("id")).toString() == id)
             info = p.toMap();
-    m_status = tr("Reading “%1”…").arg(info.value(QStringLiteral("name")).toString());
+    m_readingName = info.value(QStringLiteral("name")).toString();
+    m_progress = -1;
+    m_status = tr("Reading “%1”…").arg(m_readingName);
     emit busyChanged();
     // Liked Songs: GET /me/tracks; a playlist: GET /playlists/{id}/items (both at most 50 a page).
     const QUrl url(id == QLatin1String("liked") ? m_api + QStringLiteral("/me/tracks?limit=50")
@@ -547,6 +568,58 @@ void SpotifyAccount::importNext()
         m_importedTracks += int(tracks.size());
         importNext();
     }, failed);
+}
+
+// ---- Cover art cache -----------------------------------------------------------------------------
+
+QString SpotifyAccount::imageCacheDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/spotify-art");
+}
+
+static QString cacheFileFor(const QString &url)
+{
+    return SpotifyAccount::imageCacheDir() + QLatin1Char('/')
+           + QString::fromLatin1(QCryptographicHash::hash(url.toUtf8(), QCryptographicHash::Sha1).toHex()) + QStringLiteral(".img");
+}
+
+QString SpotifyAccount::imageSource(const QString &url) const
+{
+    if (url.isEmpty() || !url.startsWith(QLatin1String("http")))
+        return url;
+    const QString file = cacheFileFor(url);
+    return QFileInfo::exists(file) ? QUrl::fromLocalFile(file).toString() : url;
+}
+
+void SpotifyAccount::cacheImages(const QStringList &urls)
+{
+    for (const QString &u : urls)
+        if (u.startsWith(QLatin1String("http")) && !m_imageQueue.contains(u) && !QFileInfo::exists(cacheFileFor(u)))
+            m_imageQueue.append(u);
+    QDir().mkpath(imageCacheDir());
+    while (m_imageDownloads < 4 && !m_imageQueue.isEmpty())
+        downloadNextImage();
+}
+
+void SpotifyAccount::downloadNextImage()
+{
+    const QString url = m_imageQueue.takeFirst();
+    ++m_imageDownloads;
+    QNetworkReply *reply = m_net->get(QNetworkRequest(QUrl(url)));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
+        reply->deleteLater();
+        --m_imageDownloads;
+        const QByteArray data = reply->readAll();
+        if (reply->error() == QNetworkReply::NoError && !data.isEmpty()) {
+            QFile f(cacheFileFor(url));
+            if (f.open(QIODevice::WriteOnly))
+                f.write(data);
+        }
+        if (!m_imageQueue.isEmpty())
+            downloadNextImage();
+        else if (m_imageDownloads == 0)
+            emit imagesCached();
+    });
 }
 
 // ---- Links for gaps ------------------------------------------------------------------------------

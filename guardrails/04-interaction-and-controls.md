@@ -27,6 +27,13 @@ The top bar **is** the window's title bar (`Player.png`): cone, ⋯, library, **
 - Like the bottom bar, it hides during playback and returns when the pointer comes near (brief §2), including in fullscreen, where the window buttons give way to the exit-fullscreen button.
 - **Settings → Interface → Window → "Use VLCx's title bar"** (on by default) switches back to the desktop's own title bar for anyone who prefers it, or for desktops without move and resize support.
 
+## Music (phase 8)
+
+- **Music never takes the window away.** Playing a song from the library (a list, an album, a playlist) keeps you where you are. A now-playing strip above the bar shows the cover, title, artist and album, with ♥. The strip, or ⤢, opens the full now-playing screen, and **Esc or "‹ Back to library"** goes back. Video still takes the window.
+- **Shuffle and repeat** sit beside the play controls when music plays. Shuffle is a real shuffle: every item once before any repeats, and Previous walks back through what played. Repeat cycles off → playlist → album → song.
+- **The mouse wheel** changes the volume only over the video and the top and bottom bars. Over the library, lists and side panels it scrolls, even when the list is at its end.
+- **Aurora** (Settings → Interface → *Aurora while music plays*, or the toggle on the now-playing screen): northern lights below the top bar, following the music's loudness.
+
 ## Show and hide
 
 - **The pointer hides with the controls** (over the video, whenever the bars have hidden during playback) and comes back on the next mouse move.
@@ -68,7 +75,7 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Screenshot (VLC: snapshot): the video picture only, full size, no pointer or controls; Downloads/screenshots | Shift+S | ✓ |
 | Next / previous chapter | Shift+N / Shift+P | ✓ |
 | Record | Shift+R | blocked (libVLC 4) |
-| Loop mode / random | L / R | ✓ |
+| Repeat mode / shuffle | L / R (L: off → playlist → **album** → song) | ✓ |
 | Open file / folder / network / capture / clipboard | Ctrl+O / Ctrl+F / Ctrl+N / Ctrl+C / Ctrl+V | ✓ |
 | Convert / stream | Ctrl+R / Ctrl+S | ✓ |
 | Right-click menu from the keyboard | Menu key, Shift+F10 | ✓ |

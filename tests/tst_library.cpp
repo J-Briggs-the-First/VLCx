@@ -480,6 +480,7 @@ private slots:
                                                 { "durationMs", 20000 } },
                                   QVariantMap { { "id", "t3" }, { "title", "Last Exit" }, { "artist", "The Seek Bars" },
                                                 { "durationMs", 200000 } } });
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);   // matching runs in the background
         QVERIFY(changed.count() >= 1);
         QVariantList tracks = lib.spotifyTracks("pl1");
         QCOMPARE(tracks.size(), 3);
@@ -505,6 +506,7 @@ private slots:
                                 { QVariantMap { { "id", "t3" }, { "title", "Last Exit" }, { "artist", "The Seek Bars" } },
                                   QVariantMap { { "id", "t2" }, { "title", "Neon Rain (feat. Somebody)" }, { "artist", "The Seek Bars" } },
                                   QVariantMap { { "id", "t1" }, { "title", "Highway - 2026 Remaster" }, { "artist", "The Seek Bars" } } });
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);   // matching runs in the background
         tracks = lib.spotifyTracks("pl1");
         QCOMPARE(state(0), QStringLiteral("linked"));                    // Last Exit, now first
         QCOMPARE(state(1), QStringLiteral("missing"));                   // still rejected
@@ -514,6 +516,7 @@ private slots:
         // Liked Songs is listed first; removing a playlist removes its tracks.
         lib.saveSpotifyPlaylist({ { "id", "liked" }, { "name", "Liked Songs" } },
                                 { QVariantMap { { "id", "t1" }, { "title", "Highway" }, { "artist", "The Seek Bars" } } });
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);   // matching runs in the background
         QCOMPARE(lib.spotifyPlaylists().first().toMap().value("id").toString(), QStringLiteral("liked"));
         lib.removeSpotifyPlaylist("pl1");
         QCOMPARE(lib.spotifyPlaylists().size(), 1);
@@ -587,6 +590,7 @@ private slots:
         QSignalSpy finished(&account, &SpotifyAccount::importFinished);
         account.importPlaylists({ "liked", "editorial", "roadtrip" });
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);
         QCOMPARE(finished.first().at(0).toInt(), 2);
         QCOMPARE(finished.first().at(1).toInt(), 11);
         QCOMPARE(account.importProblems().size(), 1);

@@ -9,10 +9,12 @@
 #include "models/SubtitleCues.h"
 #include "music/SpotifyAccount.h"
 #include "music/TrackMatcher.h"
+#include "visual/Aurora.h"
 #include "presets/PresetStore.h"
 #include "settings/AppSettings.h"
 #include "settings/Hotkeys.h"
 
+#include <QPainter>
 #include <QTemporaryDir>
 #include <QJsonDocument>
 #include <QtEndian>
@@ -264,7 +266,7 @@ private slots:
         AppSettings s;
         s.setStorage(dir.filePath("s.ini"));
         QVERIFY(s.engineArguments().isEmpty());               // VLC's defaults need no options
-        QVERIFY(s.mediaOptions().isEmpty());
+        QCOMPARE(s.mediaOptions(), QStringList { ":file-caching=300" });   // local songs start at once
         QSignalSpy engine(&s, &AppSettings::engineArgumentsChanged);
         s.set("audio_normalize", true);
         QVERIFY(s.engineArguments().contains("--audio-filter=normvol"));
@@ -276,7 +278,7 @@ private slots:
         s.set("performance_dropLate", false);
         QVERIFY(s.engineArguments().contains("--no-drop-late-frames"));
         s.set("network_caching", 3000);
-        QCOMPARE(s.mediaOptions(), QStringList { ":network-caching=3000" });
+        QCOMPARE(s.mediaOptions(), (QStringList { ":network-caching=3000", ":file-caching=300" }));
         s.set("interface_osd", false);                        // not an engine option
         QCOMPARE(engine.count(), 4);
     }
@@ -512,6 +514,42 @@ private slots:
         QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":true,"item":{"type":"episode","id":"e"}})")).isEmpty());
         QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":null,"item":null})")).isEmpty());
         QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":true})")).isEmpty());
+    }
+
+    void auroraFrames()
+    {
+        Aurora aurora;
+        const QImage quiet = aurora.render(240, 110, 3.0, 0.0, 0.0);
+        const QImage loud = aurora.render(240, 110, 3.0, 1.0, 0.8);
+        auto energy = [](const QImage &img) {
+            double sum = 0;
+            for (int y = 0; y < img.height(); ++y)
+                for (int x = 0; x < img.width(); ++x)
+                    sum += qAlpha(img.pixel(x, y));
+            return sum;
+        };
+        QVERIFY(energy(quiet) > 0);                          // a calm aurora even in silence
+        QVERIFY(energy(loud) > energy(quiet) * 1.5);         // louder music, brighter sky
+        QCOMPARE(aurora.render(240, 110, 3.0, 0.4, 0), aurora.render(240, 110, 3.0, 0.4, 0));   // deterministic
+        QVERIFY(aurora.render(240, 110, 3.0, 0.4, 0) != aurora.render(240, 110, 3.5, 0.4, 0));   // it moves
+        // Mostly green, as a real aurora: green outweighs red over the picture.
+        double red = 0, green = 0;
+        for (int y = 0; y < loud.height(); ++y)
+            for (int x = 0; x < loud.width(); ++x) { red += qRed(loud.pixel(x, y)); green += qGreen(loud.pixel(x, y)); }
+        QVERIFY(green > red * 1.8);
+        // Look at it: VLCX_AURORA_PNG=/path/prefix writes a strip of frames, scaled like on screen.
+        if (qEnvironmentVariableIsSet("VLCX_AURORA_PNG")) {
+            const QString prefix = qEnvironmentVariable("VLCX_AURORA_PNG");
+            QImage sheet(1280, 4 * 300, QImage::Format_RGB32);
+            sheet.fill(QColor("#0E0E0E"));
+            QPainter p(&sheet);
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            const double levels[] = { 0.0, 0.35, 0.7, 1.0 };
+            for (int i = 0; i < 4; ++i)
+                p.drawImage(QRect(0, i * 300, 1280, 290), aurora.render(240, 110, 2.0 + i * 1.7, levels[i], i == 3 ? 0.9 : 0.0));
+            p.end();
+            sheet.save(prefix + "-levels.png");
+        }
     }
 
     void mediaFiles()

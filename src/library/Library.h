@@ -6,6 +6,8 @@
 // be re-read. Scanning runs on a worker thread; artwork comes from Thumbnailer.
 
 #include <QDateTime>
+#include <atomic>
+#include <memory>
 #include <QElapsedTimer>
 #include <QFileSystemWatcher>
 #include <QTimer>
@@ -42,6 +44,9 @@ class Library : public QObject {
     Q_PROPERTY(int bookmarkRevision READ bookmarkRevision NOTIFY bookmarksChanged)
     // Changes with likes and Spotify imports (phase 8).
     Q_PROPERTY(int musicRevision READ musicRevision NOTIFY musicChanged)
+    // Matching Spotify songs to files runs in the background (phase 8); progress 0…1.
+    Q_PROPERTY(bool matching READ matching NOTIFY matchingChanged)
+    Q_PROPERTY(double matchProgress READ matchProgress NOTIFY matchingChanged)
 
 public:
     explicit Library(QObject *parent = nullptr);
@@ -131,14 +136,28 @@ public:
     // [{ id, name, owner, image, count, found, check, missing, importedAt }] in Spotify's order
     Q_INVOKABLE QVariantList spotifyPlaylists() const;
     Q_INVOKABLE QVariantMap spotifyPlaylist(const QString &id) const;
+    QVariantList spotifyPlaylistRows(const QString &only) const;   // "" = all
     // [{ pos, id, title, artist, album, durationMs, image, path, url, score, state }]; state: found | check | linked | missing
     Q_INVOKABLE QVariantList spotifyTracks(const QString &playlistId) const;
-    // Re-matches one playlist ("" = all) against the music in the library. Returns how many are found.
-    Q_INVOKABLE int reconcileSpotify(const QString &playlistId = {});
+    // Re-matches one playlist ("" = all) against the music in the library, on a worker thread (the
+    // database stays on this one). Emits reconcileFinished(playlistId, found); `matching` and
+    // `matchProgress` follow it. Requests made meanwhile run afterwards.
+    Q_INVOKABLE void reconcileSpotify(const QString &playlistId = {});
+    bool matching() const { return m_matchThread != nullptr; }
+    double matchProgress() const;
     Q_INVOKABLE void linkSpotifyTrack(const QString &playlistId, int pos, const QString &localPath);   // "this file"
     Q_INVOKABLE void confirmSpotifyMatch(const QString &playlistId, int pos);                           // "yes, that one"
     Q_INVOKABLE void rejectSpotifyMatch(const QString &playlistId, int pos);                            // "not this one"
     Q_INVOKABLE void removeSpotifyPlaylist(const QString &id);
+    // Your own name, cover and order (imported playlists keep Spotify's as the fallback: "" restores it).
+    Q_INVOKABLE void renameSpotifyPlaylist(const QString &id, const QString &name);
+    Q_INVOKABLE void setSpotifyPlaylistCover(const QString &id, const QString &imagePath);
+    Q_INVOKABLE void moveSpotifyPlaylist(const QString &id, int to);
+    Q_INVOKABLE void setPlaylistCover(int id, const QString &imagePath);
+    Q_INVOKABLE void movePlaylist(int id, int to);
+    // Spotify's album picture for a local file that a Spotify track matched ("" if none): the cover
+    // for songs without one of their own.
+    Q_INVOKABLE QString spotifyArtFor(const QString &localPath) const;
     // Local files of a playlist in order, skipping what's missing (for playback).
     Q_INVOKABLE QList<QUrl> spotifyPlaylistUrls(const QString &playlistId) const;
     int musicRevision() const { return m_musicRevision; }
@@ -159,6 +178,8 @@ public:
 signals:
     void bookmarksChanged();
     void musicChanged();
+    void matchingChanged();
+    void reconcileFinished(const QString &playlistId, int found);
     void playerChanged();
     void revisionChanged();
     void scanningChanged();
@@ -213,4 +234,12 @@ private:
     int m_bookmarkRevision = 0;
     int m_musicRevision = 0;
     void musicBump() { ++m_musicRevision; emit musicChanged(); bump(); }
+    // Background matching (LibraryMusic.cpp)
+    void startNextMatch();
+    void updateSpotifyRows(const QString &trackKey, const QString &path, const QString &state, double score);
+    class QThread *m_matchThread = nullptr;
+    QStringList m_matchQueue;              // playlist ids waiting ("" = all)
+    std::shared_ptr<std::atomic<int>> m_matchDone;
+    int m_matchTotal = 0;
+    QTimer m_matchTick;
 };

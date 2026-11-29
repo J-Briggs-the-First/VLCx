@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.11.0
+    VERSION 0.12.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Ubuntu 24.04 ships Qt 6.4.2 and libVLC 3.0.20 - that is the baseline (guardrails/05-architecture.md).
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Sql Test)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core DBus Gui Network Qml Quick QuickControls2 Sql Test)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBVLC REQUIRED IMPORTED_TARGET libvlc>=3.0)
 
@@ -48,6 +48,8 @@ qt_add_qml_module(vlcx
         src/library/SeekPreview.h src/library/SeekPreview.cpp
         src/music/TrackMatcher.h src/music/TrackMatcher.cpp
         src/music/SpotifyAccount.h src/music/SpotifyAccount.cpp
+        src/visual/Aurora.h src/visual/Aurora.cpp
+        src/platform/Mpris.h src/platform/Mpris.cpp
         src/util/TimeFormat.h
     QML_FILES
         qml/Main.qml
@@ -61,6 +63,7 @@ qt_add_qml_module(vlcx
         qml/controls/ControlBar.qml
         qml/controls/TopBar.qml
         qml/controls/WindowEdges.qml
+        qml/controls/ProgressLine.qml
         qml/controls/Osd.qml
         qml/controls/EmptyState.qml
         qml/controls/TrackRow.qml
@@ -114,7 +117,9 @@ qt_add_qml_module(vlcx
         qml/music/SpotifyDialog.qml
         qml/library/FolderPanel.qml
         qml/dialogs/NewPlaylistDialog.qml
+        qml/dialogs/RenameDialog.qml
         qml/controls/NowPlaying.qml
+        qml/controls/NowPlayingStrip.qml
         qml/settings/SettingRow.qml
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutsDialog.qml
@@ -123,9 +128,9 @@ qt_add_qml_module(vlcx
 )
 
 target_compile_definitions(vlcx PRIVATE VLCX_VERSION="${PROJECT_VERSION}")
-target_include_directories(vlcx PRIVATE src src/engine src/presets src/models src/library src/settings src/music)
+target_include_directories(vlcx PRIVATE src src/engine src/presets src/models src/library src/settings src/music src/visual src/platform)
 target_link_libraries(vlcx PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Test
+    Qt6::Core Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Test
     PkgConfig::LIBVLC
 )
 

@@ -65,6 +65,8 @@ const QList<QVariantMap> &schema()
                           tr("What to show when you open VLCx on its own, rather than by opening a file."), "choice", "library", false, "start"),
                     { { "library", tr("Show the library") }, { "player", tr("Show an empty player") },
                       { "resume", tr("Open what I watched last, paused") } });
+        l << entry("general_mpris", "general", "Desktop", tr("Media keys and desktop controls"),
+                   tr("Shows VLCx in your desktop's media controls (the panel, lock screen, headset buttons, media keys) through MPRIS, and lets other programs and `vlcx --remote` control it. Only on this computer."), "bool", true);
         l << entry("general_rememberWindow", "general", "Startup", tr("Remember the window size and position"),
                    tr("Reopen the window where you left it."), "bool", true, false, "start");
         l << entry("general_log", "general", "Diagnostics", tr("Save a log"),
@@ -85,6 +87,8 @@ const QList<QVariantMap> &schema()
         l << choice(entry("interface_waveform", "interface", "Seek bar", tr("Show the sound on the seek bar"),
                           tr("Draws how loud each moment is, so quiet and loud parts are easy to find. The sound is read once in the background and remembered."), "choice", "off"),
                     { { "off", tr("Never") }, { "music", tr("For music") }, { "always", tr("For everything") } });
+        l << entry("interface_aurora", "interface", "Music", tr("Aurora while music plays"),
+                   tr("A northern-lights glow below the top bar of the now-playing screen, moving with the music's loudness. Drawn small and scaled up, so it costs little."), "bool", true);
         l << entry("interface_osd", "interface", "On-screen messages", tr("Show on-screen messages"),
                    tr("Short messages over the video, such as the volume when you change it."), "bool", true);
         l << entry("interface_osdKeys", "interface", "On-screen messages", tr("Name the key that was pressed"),
@@ -203,8 +207,8 @@ const QList<QVariantMap> &schema()
 
         // ---- Performance
         l << range(entry("performance_fileCaching", "performance", "Reading files", tr("File buffer"),
-                         tr("How much of a local file to read ahead. VLC's default is 1000 ms; raise it for slow disks or network folders."),
-                         "int", 1000, true, "nextItem"), 0, 60000, 100, tr("ms"));
+                         tr("How much of a local file to read before playing starts. VLCx uses 300 ms so songs start at once (VLC's own default is 1000 ms); raise it for slow disks or network folders."),
+                         "int", 300, true, "nextItem"), 0, 60000, 100, tr("ms"));
         l << entry("performance_dropLate", "performance", "Smoothness", tr("Skip late frames"),
                    tr("On a slow computer, drop frames that are late so sound and picture stay together. Turn off to see every frame."),
                    "bool", true, false, "restart");
@@ -457,8 +461,8 @@ QStringList AppSettings::mediaOptions() const
     const int net = m_values.value(QStringLiteral("network_caching")).toInt();
     if (net != 1000)
         opts << QStringLiteral(":network-caching=%1").arg(net);
+    // Always passed: VLC's own default (1000 ms) delays the start of every local song by a second.
     const int file = m_values.value(QStringLiteral("performance_fileCaching")).toInt();
-    if (file != 1000)
-        opts << QStringLiteral(":file-caching=%1").arg(file);
+    opts << QStringLiteral(":file-caching=%1").arg(file);
     return opts;
 }
