@@ -1,5 +1,7 @@
 #include "settings/AppSettings.h"
 
+#include "AppUtils.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QSettings>
@@ -46,7 +48,8 @@ const QList<QVariantMap> &schema()
 {
     static const QList<QVariantMap> s = [] {
         const auto tr = [](const char *t) { return QCoreApplication::translate("AppSettings", t); };
-        const QString pictures = QDir(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)).filePath(QStringLiteral("VLCx"));
+        // Screenshots: Downloads/screenshots on every system (QStandardPaths finds Downloads on each OS).
+        const QString pictures = AppUtils::defaultScreenshotDirectory();
         const QString logFile = QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).filePath(QStringLiteral("vlcx.log"));
         QList<QVariantMap> l;
 
@@ -147,9 +150,9 @@ const QList<QVariantMap> &schema()
                       { "yadif", tr("Yadif (good default)") }, { "yadif2x", tr("Yadif, double rate") } });
         l << entry("video_fill", "video", "Picture", tr("Fill the window"),
                    tr("Zoom so the picture fills the window, cropping the edges instead of showing black bars."), "bool", false);
-        l << entry("video_snapshotDir", "video", "Snapshots", tr("Save snapshots to"),
-                   tr("Where Shift+S saves pictures of the video."), "path", pictures);
-        l << choice(entry("video_snapshotFormat", "video", "Snapshots", tr("Snapshot format"),
+        l << entry("video_snapshotDir", "video", "Screenshots", tr("Save screenshots to"),
+                   tr("Where Shift+S (or right-click → Video → Take a screenshot) saves the picture. Only the video is saved, at its full size: no pointer, no controls, no subtitles drawn by VLCx."), "path", pictures);
+        l << choice(entry("video_snapshotFormat", "video", "Screenshots", tr("Screenshot format"),
                           tr("PNG keeps every detail; JPEG files are smaller."), "choice", "png"),
                     { { "png", QStringLiteral("PNG") }, { "jpg", QStringLiteral("JPEG") } });
 

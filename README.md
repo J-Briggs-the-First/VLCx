@@ -187,14 +187,14 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 | F, double-click | Fullscreen (Esc to leave) |
 | ← / → | Jump 10 s |
 | Shift / Alt / Ctrl / Ctrl+Alt + ← → | Jump 3 s / 10 s / 1 min / 5 min |
-| Ctrl+↑ / Ctrl+↓, mouse wheel | Volume |
+| ↑ / ↓, Ctrl+↑ / Ctrl+↓, mouse wheel | Volume |
 | M | Mute |
 | B / V | Next audio / subtitle track |
 | G / H | Subtitle delay −/+ 50 ms |
 | J / K | Audio delay −/+ 50 ms |
 | + / - / = | Faster / slower / normal speed |
 | A / C | Next aspect ratio / crop |
-| Shift+S | Snapshot (saved to Pictures/VLCx) |
+| Shift+S | Screenshot of the video only (saved to Downloads/screenshots) |
 | Ctrl+B | Add a bookmark (VLCx: VLC opens its bookmarks window) |
 | Shift+N / Shift+P | Next / previous chapter |
 | L / R | Loop mode / shuffle |

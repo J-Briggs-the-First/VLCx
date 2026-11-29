@@ -18,6 +18,9 @@ trap 'if [ -n "${XVFB_PID:-}" ]; then kill "$XVFB_PID" 2>/dev/null; wait "$XVFB_
 [ -x "$APP" ] || { echo "Build first: cmake --build build"; exit 1; }
 
 export XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$WORK/data" XDG_CACHE_HOME="$WORK/cache"
+# Downloads (screenshots go to Downloads/screenshots) inside the work folder too, not yours.
+mkdir -p "$XDG_CONFIG_HOME" "$WORK/Downloads"
+echo "XDG_DOWNLOAD_DIR=\"$WORK/Downloads\"" > "$XDG_CONFIG_HOME/user-dirs.dirs"
 export VLCX_VLC_ARGS="--aout=dummy"
 DEMO="$WORK/demo"
 S01="$DEMO/Videos/Shows/The Wand/S01"

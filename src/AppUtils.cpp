@@ -72,10 +72,15 @@ QUrl AppUtils::suggestedOutput(const QUrl &source, const QString &extension)
     return QUrl::fromLocalFile(QDir(dir).filePath(base + QLatin1Char('.') + extension));
 }
 
+QString AppUtils::defaultScreenshotDirectory()
+{
+    const QString downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    return QDir(downloads.isEmpty() ? QDir::homePath() : downloads).filePath(QStringLiteral("screenshots"));
+}
+
 QString AppUtils::snapshotDirectory() const
 {
-    const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-    return QDir(pictures.isEmpty() ? QDir::homePath() : pictures).filePath(QStringLiteral("VLCx"));
+    return defaultScreenshotDirectory();
 }
 
 QString AppUtils::fileName(const QUrl &url)

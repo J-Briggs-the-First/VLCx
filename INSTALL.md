@@ -74,6 +74,7 @@ What VLCx creates as you use it (kept when you uninstall or update):
 | `~/.config/VLCx/` | Settings, keyboard shortcuts, recent media, window size |
 | `~/.local/share/VLCx/VLCx/` | Library database (folders, watch history, playlists, bookmarks) and presets |
 | `~/.cache/VLCx/VLCx/` | Thumbnails, seek-bar pictures, waveforms (safe to delete; Settings → Privacy → Clear thumbnails) |
+| `~/Downloads/screenshots/` | Screenshots (Shift+S): the video picture only. Change the folder in Settings → Video → Screenshots |
 
 > If `vlcx` isn't found in a terminal, `~/.local/bin` isn't on your `PATH` yet. Log out and back in (Ubuntu adds it automatically once the folder exists), or run `~/.local/bin/vlcx`.
 

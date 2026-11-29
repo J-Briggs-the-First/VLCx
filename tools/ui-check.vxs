@@ -24,6 +24,13 @@ key Ctrl+Up
 key Ctrl+Up
 wait 300
 expect player.volume === 110
+# ↑ / ↓ alone change the volume too
+key Up
+wait 200
+expect player.volume === 115
+key Down
+wait 200
+expect player.volume === 110
 key M
 expect player.muted
 key M
@@ -31,6 +38,10 @@ expect !player.muted
 key Alt+Left
 wait 400
 shot 03-jump-osd
+# Shift+S: a screenshot of the video only, into Downloads/screenshots
+key Shift+S
+wait 600
+expect lastScreenshot.indexOf("/Downloads/screenshots/") > 0
 
 # ---------------------------------------------------------------------------------------------
 log 2. Tracks and menus
@@ -155,11 +166,11 @@ expect player.queueCount === 8
 shot 18-playing-from-library
 
 # ---------------------------------------------------------------------------------------------
-log 7. Compact folder panel (click the show name)
+log 7. Compact folder panel (the folder button in the title bar)
 # The bars hide while playing; like a person, move the mouse first so they show, then click.
-move 640 16
+move 114 16
 wait 400
-click 640 16
+click 114 16
 wait 1200
 expect rightPanel === "folder"
 shot 19-folder-panel

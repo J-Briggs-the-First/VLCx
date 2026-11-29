@@ -20,14 +20,16 @@
 
 ## Title bar (VLCx's own window frame)
 
-The top bar **is** the window's title bar (`Player.png`): cone, ⋯, library, "folder › title", then minimise, maximise, fullscreen and close. There is one bar, not a desktop title bar with VLCx's bar beneath it.
-- Drag empty parts of the bar to move the window, which the window manager carries out (snapping and workspaces work). Double-click to maximise.
+The top bar **is** the window's title bar (`Player.png`): cone, ⋯, library, **folder** (the compact library beside the video), "folder › title", then minimise, maximise, fullscreen and close. There is one bar, not a desktop title bar with VLCx's bar beneath it.
+- The title is plain text, not a button. Drag anywhere on the bar except the buttons to move the window, which the window manager carries out (snapping and workspaces work). Double-click anywhere on it, title included, to maximise, or to restore when it's already maximised.
 - Resize from the window edges. A hairline border gives the frameless window an edge.
 - Close turns red on hover, like every desktop's close button.
 - Like the bottom bar, it hides during playback and returns when the pointer comes near (brief §2), including in fullscreen, where the window buttons give way to the exit-fullscreen button.
 - **Settings → Interface → Window → "Use VLCx's title bar"** (on by default) switches back to the desktop's own title bar for anyone who prefers it, or for desktops without move and resize support.
 
 ## Show and hide
+
+- **The pointer hides with the controls** (over the video, whenever the bars have hidden during playback) and comes back on the next mouse move.
 
 - Both bars are visible while paused, while the pointer is over a bar, and for **2 s** after the mouse moves.
 - While playing with no movement, both hide. The cursor hides in fullscreen.
@@ -63,7 +65,7 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Aspect ratio / crop | A / C | ✓ |
 | Zoom | Z | planned |
 | Next frame | E | planned |
-| Snapshot | Shift+S | ✓ |
+| Screenshot (VLC: snapshot): the video picture only, full size, no pointer or controls; Downloads/screenshots | Shift+S | ✓ |
 | Next / previous chapter | Shift+N / Shift+P | ✓ |
 | Record | Shift+R | blocked (libVLC 4) |
 | Loop mode / random | L / R | ✓ |
@@ -82,6 +84,7 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 |---|---|---|
 | Short jump ±10 s | ← / → (no modifier, outside DVD menus) | Expected by modern-player users. It does not replace Alt+←/→. |
 | Hide UI | Ctrl+\\ | Brief §3 and `right-click menu.png` |
+| Volume up / down | ↑ / ↓ (no modifier; not while the library is open) | Expected by modern-player users. Separate actions, so VLC's Ctrl+↑/↓ still work. |
 | Quick bookmark | Ctrl+B | Brief §8. VLC opens the bookmarks dialog with Ctrl+B; VLCx adds a bookmark instead and the dialog moves to the sidebar. **This is the one intentional deviation.** |
 
 ## Library, queue and resume (brief §6)

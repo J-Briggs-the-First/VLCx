@@ -35,6 +35,20 @@ Version 0.10.0.
   - **Settings → Playback → Queue → "When you open one file, queue the rest of its folder"**: *Files of the same kind* (default: videos with videos, music with music), *Everything playable*, or *Just that file*;
   - opening several files still queues exactly those. Streams and playlist files are left alone.
 
+### Second round (same day)
+
+- **Title bar:**
+  - The title is plain text again, and **a folder button** (left, after the library button) opens the folder beside the video.
+  - **Double-click** anywhere on the bar, title included, maximises or restores the window, depending on its state.
+  - Drag and double-click are handled by one mouse area under the whole bar, replacing the drag and tap handlers, which a child area could swallow.
+- **The pointer hides as soon as the controls hide** (over the video, during playback), not only in fullscreen.
+- **↑ / ↓ change the volume** (new actions *Volume up/down (arrow key)*, changeable like every key). They're off while the library is open, where the arrows move through the list. VLC's Ctrl+↑/↓ still work.
+- **Screenshots** (VLC's "snapshot", Shift+S, right-click → Video → Take a screenshot):
+  - now saved to **Downloads/screenshots** by default, found per OS with `QStandardPaths::DownloadLocation`;
+  - only the video picture, at full size, as shown (aspect, crop, rotation): no pointer, no controls;
+  - renamed "screenshot" in menus, keys and Settings → Video → Screenshots.
+- **UI check:** sections 1 and 7 now cover ↑/↓, Shift+S into Downloads/screenshots, and the folder button. The check gives the app its own Downloads folder, so nothing lands in yours, and now runs 89 checks.
+
 ## Fixed
 
 - **QML bindings that depended on a `revision` counter only through a bare statement** (`{ revision; return … }` or `(revision, …)`) could be compiled away, so the list didn't refresh. In the shortcuts window, remapping a key didn't update the *Changed* count or the "VLC: M" hint. All 19 such bindings now use `revision >= 0 ? … : …`, which the compiler must keep. They covered the library pages, menus, pins, the seek-bar pictures, the waveform and the shortcuts window.

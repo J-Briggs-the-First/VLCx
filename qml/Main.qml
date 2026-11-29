@@ -242,11 +242,15 @@ ApplicationWindow {
         player.shuffle = !player.shuffle
         act(player.shuffle ? qsTr("Shuffle on") : qsTr("Shuffle off"), "R")
     }
+    // Screenshots: the video picture only, at its full size, as it's shown (aspect, crop, rotation),
+    // never the pointer or the controls. Settings → Video → Screenshots chooses the folder.
+    property string lastScreenshot: ""
     function takeSnapshot() {
         const dir = cfg.video_snapshotDir || AppUtils.snapshotDirectory()
         const file = video.saveSnapshot(dir, cfg.video_snapshotFormat)
-        act(file.length > 0 ? qsTr("Snapshot saved: %1").arg(AppUtils.fileName(AppUtils.localFileUrl(file)))
+        act(file.length > 0 ? qsTr("Screenshot saved: %1").arg(AppUtils.fileName(AppUtils.localFileUrl(file)))
                            : qsTr("No picture to save"), keyOf("snapshot"))
+        lastScreenshot = file
     }
     function cycleTrack(kind) {
         if (!player.hasMedia) return
@@ -330,7 +334,8 @@ ApplicationWindow {
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: win.fullscreen && !win.chromeVisible ? Qt.BlankCursor : Qt.ArrowCursor
+            // The pointer hides with the controls (and comes back with them on the next move).
+            cursorShape: !win.chromeVisible ? Qt.BlankCursor : Qt.ArrowCursor
             onPositionChanged: win.poke()
             onClicked: (mouse) => { if (mouse.button === Qt.RightButton) contextMenu.popup() }
             onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton && win.cfg.controls_doubleClick) win.toggleFullscreen() }
@@ -674,6 +679,9 @@ ApplicationWindow {
     Shortcut { sequence: win.hk.jump_long_forward; onActivated: win.jumpBy(1, "Long", "jump-long-forward") }
     Shortcut { sequence: win.hk.vol_up; onActivated: win.changeVolume(win.cfg.controls_volumeStep, win.keyOf("vol-up")) }
     Shortcut { sequence: win.hk.vol_down; onActivated: win.changeVolume(-win.cfg.controls_volumeStep, win.keyOf("vol-down")) }
+    // ↑ / ↓ alone (VLCx addition); not while the library is open, where the arrows move through the list.
+    Shortcut { sequence: win.hk.vol_up_arrow; enabled: !win.libraryOpen; onActivated: win.changeVolume(win.cfg.controls_volumeStep, win.keyOf("vol-up-arrow")) }
+    Shortcut { sequence: win.hk.vol_down_arrow; enabled: !win.libraryOpen; onActivated: win.changeVolume(-win.cfg.controls_volumeStep, win.keyOf("vol-down-arrow")) }
     Shortcut { sequence: win.hk.vol_mute; onActivated: { win.player.muted = !win.player.muted; win.act(win.player.muted ? qsTr("Muted") : qsTr("Unmuted"), win.keyOf("vol-mute")) } }
     Shortcut { sequence: win.hk.audio_track; onActivated: win.cycleTrack("audio") }
     Shortcut { sequence: win.hk.subtitle_track; onActivated: win.cycleTrack("subtitles") }

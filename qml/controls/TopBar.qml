@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import VLCx
 
-// Top row, and the window's title bar ("Player.png"): cone, menu, library, "folder › title" (click: the
-// folder beside the video, brief §6), then minimise, maximise, fullscreen and close. Drag it to move the
+// Top row, and the window's title bar ("Player.png"): cone, menu, library, folder (the compact library
+// beside the video, brief §6), "folder › title", then minimise, maximise, fullscreen and close. Drag it to move the
 // window, double-click to maximise. It auto-hides with the bottom bar and stays reachable in
 // fullscreen (brief §2). With Settings → Interface → "Use VLCx's title bar" off, the desktop draws the
 // frame and the window buttons here are hidden.
@@ -30,18 +30,21 @@ Rectangle {
     color: Theme.surface
 
     HoverHandler { id: hover }
-    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
-    // Title-bar behaviour on the empty parts of the bar: drag moves the window (the window manager does
-    // the move, so snapping and workspaces work), double-click maximises.
-    DragHandler {
-        enabled: root.windowControls && !root.fullscreen
-        target: null
-        grabPermissions: PointerHandler.CanTakeOverFromAnything
-        onActiveChanged: if (active) root.Window.window.startSystemMove()
-    }
-    TapHandler {
-        enabled: root.windowControls && !root.fullscreen
-        onDoubleTapped: root.maximizeClicked()
+    // Title-bar behaviour everywhere except the buttons (the title included): drag moves the window (the
+    // window manager does the move, so snapping and workspaces work); double-click maximises, or restores
+    // when it's already maximised.
+    MouseArea {
+        id: titleArea
+        objectName: "titleArea"
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        property point pressAt
+        onPressed: (m) => pressAt = Qt.point(m.x, m.y)
+        onPositionChanged: (m) => {
+            if (!root.windowControls || root.fullscreen || !(m.buttons & Qt.LeftButton)) return
+            if (Math.abs(m.x - pressAt.x) + Math.abs(m.y - pressAt.y) > 4) root.Window.window.startSystemMove()
+        }
+        onDoubleClicked: (m) => { if (m.button === Qt.LeftButton && !root.fullscreen) root.maximizeClicked() }
     }
 
     RowLayout {
@@ -70,34 +73,31 @@ Rectangle {
         }
         IconButton {
             iconName: "library"
-            tip: (root.libraryOpen ? qsTr("Back to the player") : qsTr("Library")) + "  ·  Ctrl+L"
+            tip: (root.libraryOpen ? qsTr("Back to the player") : qsTr("Library")) + "  ·  " + Hotkeys.labels.library
             active: root.libraryOpen
             onClicked: root.libraryClicked()
+        }
+        // The folder of what's playing, beside the video (brief §6: the compact library).
+        IconButton {
+            objectName: "folderButton"
+            iconName: "open"
+            tip: root.folderActive ? qsTr("Hide this folder") : qsTr("Show this folder")
+            active: root.folderActive
+            enabled: root.player.hasMedia
+            onClicked: root.titleClicked()
         }
 
         Item { Layout.fillWidth: true }
 
-        // The show/folder name opens the compact library beside the video (brief §6).
-        AbstractButton {
-            id: titleButton
+        // "folder › title": just text, so a double-click here maximises like any title bar.
+        Label {
             Layout.maximumWidth: root.width * 0.6
-            enabled: root.player.hasMedia
-            hoverEnabled: true
-            focusPolicy: Qt.NoFocus
-            onClicked: root.titleClicked()
-            ToolTip.visible: hovered
-            ToolTip.delay: 500
-            ToolTip.text: qsTr("Show this folder")
-            contentItem: Label {
-                elide: Text.ElideMiddle
-                textFormat: Text.PlainText
-                color: root.folderActive ? Theme.accent : (titleButton.hovered ? Theme.textStrong : Theme.text)
-                font.pixelSize: Theme.fontBody
-                font.underline: titleButton.hovered
-                text: !root.player.hasMedia ? "VLCx"
-                    : (root.player.folderName ? root.player.folderName + "  ›  " : "") + root.player.title
-            }
-            background: Item {}
+            elide: Text.ElideMiddle
+            textFormat: Text.PlainText
+            color: root.folderActive ? Theme.accent : Theme.text
+            font.pixelSize: Theme.fontBody
+            text: !root.player.hasMedia ? "VLCx"
+                : (root.player.folderName ? root.player.folderName + "  ›  " : "") + root.player.title
         }
 
         Item { Layout.fillWidth: true }

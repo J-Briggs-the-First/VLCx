@@ -113,7 +113,7 @@ VMenu {
             onTriggered: root.surface.fill = !root.surface.fill
         }
         VMenuSeparator {}
-        VMenuItem { text: qsTr("Take snapshot"); iconName: "snapshot"; keyText: Hotkeys.labels.snapshot; enabled: root.surface.hasFrame; onTriggered: root.app.takeSnapshot() }
+        VMenuItem { text: qsTr("Take a screenshot"); iconName: "snapshot"; keyText: Hotkeys.labels.snapshot; enabled: root.surface.hasFrame; onTriggered: root.app.takeSnapshot() }
     }
 
     VMenu {

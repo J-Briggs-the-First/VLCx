@@ -41,6 +41,8 @@ constexpr Action kActions[] = {
     { "jump-long-forward", "Jumps", "Forward (long)", "Ctrl+Alt+Right" },
     { "vol-up", "Audio", "Volume up", "Ctrl+Up" },
     { "vol-down", "Audio", "Volume down", "Ctrl+Down" },
+    { "vol-up-arrow", "Audio", "Volume up (arrow key)", "Up" },        // VLCx addition (guardrails/04)
+    { "vol-down-arrow", "Audio", "Volume down (arrow key)", "Down" },
     { "vol-mute", "Audio", "Mute", "M" },
     { "audio-track", "Audio", "Next audio track", "B" },
     { "audiodelay-down", "Audio", "Audio earlier", "J" },
@@ -51,7 +53,7 @@ constexpr Action kActions[] = {
     { "fullscreen", "Video", "Fullscreen", "F" },
     { "aspect-ratio", "Video", "Next aspect ratio", "A" },
     { "crop", "Video", "Next crop", "C" },
-    { "snapshot", "Video", "Take a snapshot", "Shift+S" },
+    { "snapshot", "Video", "Take a screenshot", "Shift+S" },
     { "hide-ui", "Window", "Hide the interface", "Ctrl+\\" },
     { "sidebar", "Window", "Media sidebar", "Ctrl+E" },
     { "library", "Window", "Library", "Ctrl+L" },

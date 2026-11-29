@@ -27,6 +27,8 @@ public:
     // "/videos/movie.mkv" + "mp4" → "/videos/movie (converted).mp4"
     Q_INVOKABLE static QUrl suggestedOutput(const QUrl &source, const QString &extension);
     Q_INVOKABLE QString snapshotDirectory() const;
+    // Downloads/screenshots (Settings → Video → Screenshots default), on any OS.
+    static QString defaultScreenshotDirectory();
     Q_INVOKABLE static QString fileName(const QUrl &url);
     Q_INVOKABLE static QUrl localFileUrl(const QString &path) { return QUrl::fromLocalFile(path); }
     Q_INVOKABLE static QString localPath(const QUrl &url) { return url.isLocalFile() ? url.toLocalFile() : url.toString(); }
