@@ -26,7 +26,7 @@ class UiScript : public QObject {
 
 public:
     UiScript(QQuickWindow *window, const QString &scriptPath, const QString &outDir, const QString &demoDir,
-             QObject *parent = nullptr);
+             const QString &format = QStringLiteral("png"), QObject *parent = nullptr);
     void start();
 
 signals:
@@ -40,6 +40,7 @@ private:
     QStringList m_lines;
     QString m_outDir;
     QString m_demoDir;
+    QString m_format;       // "png" or "jpg" (smaller, for galleries kept in the repository)
     int m_next = 0;
     int m_failures = 0;
     int m_checks = 0;

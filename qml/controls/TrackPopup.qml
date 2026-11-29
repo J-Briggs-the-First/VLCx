@@ -43,7 +43,8 @@ Popup {
     width: 340
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-    focus: false
+    // Take focus so Esc reaches the popup: Qt Quick pauses window shortcuts while a popup is open.
+    focus: true
 
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.fadeIn } }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fadeOut } }

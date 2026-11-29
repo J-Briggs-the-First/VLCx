@@ -74,8 +74,10 @@ int main(int argc, char *argv[])
         QStringLiteral("dir"), QStringLiteral("preview/screens"));
     const QCommandLineOption uiDemoOption(QStringLiteral("ui-demo"), QStringLiteral("Folder that ${DEMO} means in --ui-script."),
         QStringLiteral("dir"), QDir::currentPath());
+    const QCommandLineOption uiFormatOption(QStringLiteral("ui-format"), QStringLiteral("Screenshot format for --ui-script: png or jpg."),
+        QStringLiteral("format"), QStringLiteral("png"));
     parser.addOptions({ grabOption, grabAfterOption, quitAfterOption, pausedOption, panelOption, addToLibraryOption, musicOption,
-                        uiScriptOption, uiOutOption, uiDemoOption });
+                        uiScriptOption, uiOutOption, uiDemoOption, uiFormatOption });
     parser.process(app);
 
     g_previousHandler = qInstallMessageHandler(messageHandler);
@@ -124,7 +126,8 @@ int main(int argc, char *argv[])
 
     if (parser.isSet(uiScriptOption)) {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        auto *script = new UiScript(window, parser.value(uiScriptOption), parser.value(uiOutOption), parser.value(uiDemoOption), &app);
+        auto *script = new UiScript(window, parser.value(uiScriptOption), parser.value(uiOutOption), parser.value(uiDemoOption),
+                                    parser.value(uiFormatOption), &app);
         QObject::connect(script, &UiScript::finished, &app, [](int failures) {
             if (g_qmlWarnings > 0)
                 std::fprintf(stderr, "vlcx: %d QML warning(s)\n", g_qmlWarnings);

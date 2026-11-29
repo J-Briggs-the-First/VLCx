@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.6.0
+    VERSION 0.6.1
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 

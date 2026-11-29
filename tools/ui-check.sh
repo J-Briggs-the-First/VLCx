@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# VLCx UI check: builds a demo library, then drives the real app with real input events
+# (tools/ui-check.vxs), checks its state and saves screenshots.
+#
+#   tools/ui-check.sh [screenshot-dir]        default: preview/screens (saved as JPEG there)
+#
+# Runs on a virtual X display (Xvfb) when available, otherwise offscreen. Nothing touches your own
+# settings, library or speakers: config, data and cache go to a temporary folder, sound is off.
+# Needs: ffmpeg; optional xvfb (sudo apt-get install xvfb) for the real X11 path.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$(realpath -m "${1:-$ROOT/preview/screens}")"
+APP="$ROOT/build/vlcx"
+WORK="$(mktemp -d -t vlcx-ui-check-XXXXXX)"
+trap 'kill ${XVFB_PID:-} 2>/dev/null || true; rm -rf "$WORK"' EXIT
+[ -x "$APP" ] || { echo "Build first: cmake --build build"; exit 1; }
+
+export XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$WORK/data" XDG_CACHE_HOME="$WORK/cache"
+export VLCX_VLC_ARGS="--aout=dummy"
+DEMO="$WORK/demo"
+S01="$DEMO/Videos/Shows/The Wand/S01"
+
+echo "== Demo media"
+mkdir -p "$S01" "$DEMO/Videos/Shows/The Wand/S02" "$DEMO/Videos/Films" "$DEMO/Music/Juxtopposed" "$DEMO/Music/Night Drive"
+ff() { ffmpeg -loglevel error -y "$@"; }
+i=0
+for src in "testsrc2" "smptehdbars" "mandelbrot" "rgbtestsrc" "cellauto=rule=110" "life=mold=10:life_color=#D37918:death_color=#0E0E0E" "testsrc" "yuvtestsrc"; do
+    i=$((i + 1))
+    base="${src%%=*}"; opts="${src#"$base"}"; opts="${opts#=}"
+    ff -f lavfi -i "$base=size=480x270:rate=25${opts:+:$opts}" -f lavfi -i "sine=frequency=$((200 + i * 40))" \
+       -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$S01/The_Wand_S01E0$i.mp4" &
+done
+ff -f lavfi -i "gradients=size=480x270:rate=25" -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+   "$DEMO/Videos/Shows/The Wand/S02/The_Wand_S02E01.mp4" &
+ff -f lavfi -i "mandelbrot=size=480x270:rate=25:start_scale=1" -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+   "$DEMO/Videos/Films/A Long Film.mp4" &
+wait
+for t in "Main Theme" "Night Mode" "Seek Bar Blues"; do
+    ff -f lavfi -i "sine=frequency=330" -t 20 -c:a libmp3lame -metadata title="$t" -metadata artist=Juxtopposed \
+       -metadata album="Redesign OST" -metadata genre=Soundtrack -metadata date=2025 "$DEMO/Music/Juxtopposed/$t.mp3"
+done
+ff -f lavfi -i "gradients=size=600x600:c0=0xD37918:c1=0x6631B5:c2=0x134396:type=radial" -frames:v 1 "$WORK/cover.png"
+n=0
+for t in "Highway" "Neon Rain" "Last Exit"; do
+    n=$((n + 1))
+    ff -f lavfi -i "sine=frequency=$((300 + n * 50))" -t 30 -c:a libmp3lame "$WORK/tmp.mp3"
+    ff -i "$WORK/tmp.mp3" -i "$WORK/cover.png" -map 0 -map 1 -c copy -id3v2_version 3 -metadata title="$t" \
+       -metadata artist="The Seek Bars" -metadata album="Night Drive" -metadata genre=Synthwave -metadata track=$n \
+       -metadata date=2026 -metadata:s:v comment="Cover (front)" "$DEMO/Music/Night Drive/0$n $t.mp3"
+done
+printf '1\n00:00:00,000 --> 00:00:30,000\nHello from the English track\n' > "$WORK/en.srt"
+printf '1\n00:00:00,000 --> 00:00:30,000\nHola desde la pista en español\n' > "$WORK/es.srt"
+ff -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -f lavfi -i sine=frequency=660 \
+   -i "$WORK/en.srt" -i "$WORK/es.srt" -t 30 -map 0:v -map 1:a -map 2:a -map 3 -map 4 -c:v libx264 -preset veryfast \
+   -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:a:0 language=eng -metadata:s:a:0 title=Stereo \
+   -metadata:s:a:1 language=fre -metadata:s:a:1 title=Commentary -metadata:s:s:0 language=eng \
+   -metadata:s:s:1 language=spa "$DEMO/multi.mkv"
+
+echo "== Display"
+if command -v Xvfb >/dev/null; then
+    DISP=:$((90 + RANDOM % 9))
+    Xvfb "$DISP" -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 & XVFB_PID=$!
+    sleep 1
+    export DISPLAY="$DISP" QT_QPA_PLATFORM=xcb
+    echo "Xvfb $DISP (X11, GPU-path rendering via Mesa)"
+else
+    export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+    echo "offscreen (install xvfb for the X11 path)"
+fi
+
+echo "== Library and watch history"
+# Three episodes watched to the end; E04 and the film left at about 43 s ("Continue watching").
+VLCX_MEDIA_OPTS=":start-time=57" "$APP" --add-to-library "$DEMO/Videos" "$S01/The_Wand_S01E01.mp4" \
+    "$S01/The_Wand_S01E02.mp4" "$S01/The_Wand_S01E03.mp4" --quit-after 14000 >/dev/null 2>&1 || true
+"$APP" --add-to-library "$DEMO/Music" --music --quit-after 4000 >/dev/null 2>&1 || true
+VLCX_MEDIA_OPTS=":start-time=40" "$APP" "$DEMO/Videos/Films/A Long Film.mp4" --quit-after 3000 >/dev/null 2>&1 || true
+VLCX_MEDIA_OPTS=":start-time=40" "$APP" "$S01/The_Wand_S01E04.mp4" --quit-after 3000 >/dev/null 2>&1 || true
+
+echo "== UI check"
+mkdir -p "$OUT"
+set +e
+FORMAT=png
+[ "$OUT" = "$ROOT/preview/screens" ] && FORMAT=jpg   # the committed gallery stays small
+"$APP" --ui-script "$ROOT/tools/ui-check.vxs" --ui-out "$OUT" --ui-demo "$DEMO" --ui-format "$FORMAT" 2>&1 \
+    | grep -E '^(ui-script|vlcx):'
+status=${PIPESTATUS[0]}
+set -e
+echo "== Screenshots in $OUT"
+exit "$status"

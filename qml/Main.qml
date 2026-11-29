@@ -494,9 +494,12 @@ ApplicationWindow {
     Shortcut { sequence: "N"; onActivated: { win.player.next(); win.act(qsTr("Next"), "N") } }
     Shortcut { sequence: "P"; onActivated: { win.player.previous(); win.act(qsTr("Previous"), "P") } }
     Shortcut { sequence: "F"; onActivated: win.toggleFullscreen() }
-    Shortcut { sequence: "Esc"; enabled: (win.fullscreen || win.rightPanel !== "" || win.libraryOpen) && !controlBar.popupOpen
+    // Esc steps back one layer: track popup → library → right panel → fullscreen.
+    // (The track popup never takes keyboard focus, so it can't see Esc itself.)
+    Shortcut { sequence: "Esc"; enabled: win.fullscreen || win.rightPanel !== "" || win.libraryOpen || controlBar.popupOpen
                onActivated: {
-                   if (win.libraryOpen && win.player.hasMedia) win.closeLibrary()
+                   if (controlBar.popupOpen) controlBar.closePopups()
+                   else if (win.libraryOpen && win.player.hasMedia) win.closeLibrary()
                    else if (win.rightPanel !== "") win.rightPanel = ""
                    else if (win.fullscreen) win.showNormal()
                } }

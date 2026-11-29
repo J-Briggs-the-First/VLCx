@@ -1,0 +1,98 @@
+# VLCx: progress preview (v0.6.1)
+
+These screenshots were taken from the real app by [`tools/ui-check.sh`](../tools/ui-check.sh). The script builds a demo library (a show with eight episodes, a film, two music albums and a clip with two audio and two subtitle tracks), then drives VLCx on a virtual X11 display with real keyboard and mouse input: clicks, right-clicks, hover, drags and hotkeys. It checks the app's state after each step and saves a screenshot.
+
+**Result: 41 of 41 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
+
+To run it yourself:
+
+```bash
+tools/ui-check.sh
+```
+
+The script never touches your own settings, library or speakers. The design reference is Juxtopposed's [VLC Redesign](https://www.figma.com/community/file/1691465999134370980) (CC BY 4.0); see [`../assets`](../assets).
+
+---
+
+## Status
+
+### ✅ Working: checked with real input in this run
+
+| Area | What was checked |
+|---|---|
+| Player | Opening a file shows the player. The "Continue from 00:00:42?" prompt appears and *Resume* jumps there. Space pauses and plays; Ctrl+↑ raises the volume; M mutes; Alt+← jumps. The OSD names the key that was pressed. |
+| Tracks | The subtitle button opens the track popup, picking Spanish switches subtitles, and Esc closes the popup. B switches the audio track to the French one. |
+| Menus | Right-click opens the menu, hovering *Video* opens its submenu, and Esc closes them. The "⋯" menu opens the Network dialog, which accepts a typed address. Ctrl+R opens Convert. |
+| View | F toggles fullscreen and Esc leaves it. Ctrl+\\ hides and shows the interface. |
+| Media sidebar | Ctrl+E opens and closes it. The Subtitles, Video and Audio tabs work. The *Vivid* picture preset applies. H and H shift subtitles by +100 ms. |
+| Queue | The queue button opens the panel with 4 items, and dragging the third row to the top reorders the queue (the playing item stays current). |
+| Library | Ctrl+L opens it. Videos → Shows → The Wand → S01 shows the season grid, with watched episodes dimmed and progress lines. Clicking E05 plays it **and queues the whole season (8 items)**. |
+| Compact library | Clicking the show name at the top opens the season beside the video. |
+| Music | A song with embedded art opens the now-playing view (cover, title, artist, album, genre, year). Music → Albums shows cover art. The Network page opens. |
+
+### 🟡 Built and covered by automated tests, but not checked against real hardware or services here
+
+- Discovering and browsing a real **UPnP/DLNA server** or **SMB share** (none on this network). SMB playback also needs `vlc-plugin-samba`.
+- **Webcam** capture (none attached) and **streaming to another device** on the LAN. The stream was only read back locally.
+- **Sound output:** the check runs with sound off. Device switching was tested against this machine's real PulseAudio outputs.
+- **Dropping files from a file manager** and the **system file and folder pickers** (they open outside the app window).
+- **Wayland**, and **4K playback** performance (each frame is copied once on the CPU with libVLC 3).
+
+### ⬜ Not built yet (next phases)
+
+| Phase | Scope |
+|---|---|
+| 5 | Settings window (12 categories, basics then Advanced, ⓘ help, accent colour and Dark/Light/System), keyboard-shortcuts dialog, privacy switches |
+| 6 | Seek-bar thumbnails, subtitle timeline (drag to sync), audio waveform, quick bookmarks (Ctrl+B) and chapters |
+| 7 | libVLC 4 (zero-copy GPU video, **recording**), Flatpak/AppImage, Windows/macOS |
+| Later | Onboarding, drag-and-drop layout editor and profiles (brief §10) |
+
+**Not possible with libVLC 3:** recording, reverse playback, and changing subtitle speed or duration during playback. These are shown disabled or left out, and recorded in the [parity matrix](../guardrails/02-feature-parity.md).
+
+### Found and fixed by this check
+
+1. **Opening a file left the library in front.** If the library was open and you opened something any other way (Ctrl+O, a drop, the Network dialog, the command line), it kept covering the video. It now closes whenever new media is opened, but not when an episode simply advances while you browse.
+2. **Esc didn't close the track popup.** Qt Quick pauses window shortcuts while a popup is open, and the popup never had keyboard focus. It now takes focus, so Esc closes it, and B and the other keys work again afterwards.
+
+---
+
+## Gallery
+
+### Player
+
+| | |
+|---|---|
+| ![Resume prompt](screens/01-player-resume-prompt.jpg) **Continue watching:** the prompt sits above the play button with a 15 s countdown | ![Paused](screens/02-paused-with-osd.jpg) **Space** pauses; the OSD names the key |
+| ![Jump](screens/03-jump-osd.jpg) **Alt+←** jumps 10 s back | ![Hide UI](screens/08-hide-ui.jpg) **Ctrl+\\** hides the interface |
+
+### Tracks and menus
+
+| | |
+|---|---|
+| ![Track popup](screens/04-track-popup-subtitles.jpg) **Subtitles** popup: tracks, add file, delay | ![Audio hotkey](screens/05-audio-track-hotkey-osd.jpg) **B** cycles audio tracks (here, French commentary) |
+| ![Right-click menu](screens/06-right-click-menu.jpg) **Right-click menu**, laid out like `right-click menu.png` | ![Video submenu](screens/07-right-click-video-submenu.jpg) **Video** submenu: aspect, crop, fill, snapshot |
+| ![More menu](screens/20-more-menu.jpg) The single **"⋯" menu** that replaces VLC's menu bar | ![Network dialog](screens/21-network-dialog.jpg) **Open network stream** |
+| ![Convert dialog](screens/22-convert-dialog.jpg) **Convert / save** (Ctrl+R) | |
+
+### Media sidebar (Ctrl+E)
+
+| | |
+|---|---|
+| ![Subtitles tab](screens/09-sidebar-subtitles.jpg) **Subtitles:** language, ±10 s delay slider, appearance | ![Video looks](screens/10-sidebar-video-looks.jpg) **Video:** picture presets previewed on the current frame |
+| ![Vivid applied](screens/11-sidebar-vivid-applied.jpg) *Vivid* applied | ![Audio tab](screens/12-sidebar-audio-eq.jpg) **Audio:** track, delay, equalizer presets with curve previews |
+
+### Queue and library
+
+| | |
+|---|---|
+| ![Queue](screens/13-queue-panel.jpg) **Queue** panel | ![Queue after drag](screens/14-queue-after-drag.jpg) After **dragging** E07 to the top |
+| ![Library home](screens/15-library-home.jpg) **Home:** continue watching, recently added, mini player | ![Videos](screens/16-library-videos.jpg) **Videos** |
+| ![Season grid](screens/17-library-season-grid.jpg) **Season grid** (compare `Player-2.png`): watched dimmed, progress lines | ![Playing from library](screens/18-playing-from-library.jpg) Playing E05; the season is queued |
+| ![Folder panel](screens/19-folder-panel.jpg) **Compact library:** click the show name | |
+
+### Music and network
+
+| | |
+|---|---|
+| ![Now playing](screens/23-now-playing.jpg) **Now playing:** cover art from the file's tags | ![Albums](screens/24-library-music-albums.jpg) **Music → Albums** |
+| ![Network](screens/25-library-network.jpg) **Network:** servers on your network, browse an address, saved streams | |

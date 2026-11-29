@@ -15,11 +15,12 @@
 #include <cstdio>
 
 UiScript::UiScript(QQuickWindow *window, const QString &scriptPath, const QString &outDir, const QString &demoDir,
-                   QObject *parent)
+                   const QString &format, QObject *parent)
     : QObject(parent)
     , m_window(window)
     , m_outDir(outDir)
     , m_demoDir(demoDir)
+    , m_format(format == QLatin1String("jpg") ? QStringLiteral("jpg") : QStringLiteral("png"))
 {
     QFile f(scriptPath);
     if (f.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -31,6 +32,10 @@ UiScript::UiScript(QQuickWindow *window, const QString &scriptPath, const QStrin
 
 void UiScript::start()
 {
+    // Keyboard shortcuts only fire in the active window. Without a window manager (Xvfb, CI)
+    // nothing activates it, so ask for it.
+    if (m_window)
+        m_window->requestActivate();
     QTimer::singleShot(300, this, &UiScript::step);
 }
 
@@ -68,13 +73,24 @@ bool UiScript::run(const QString &rawLine)
     if (cmd == QLatin1String("log")) {
         std::printf("ui-script: %s\n", qPrintable(arg));
     } else if (cmd == QLatin1String("shot")) {
-        const QString file = QDir(m_outDir).filePath(arg + QStringLiteral(".png"));
-        if (!m_window->grabWindow().save(file)) {
+        const QString file = QDir(m_outDir).filePath(arg + QLatin1Char('.') + m_format);
+        if (!m_window->grabWindow().save(file, nullptr, m_format == QLatin1String("jpg") ? 88 : -1)) {
             std::printf("ui-script: FAIL cannot save %s\n", qPrintable(file));
             return false;
         }
         std::printf("ui-script: shot %s\n", qPrintable(arg));
-    } else if (cmd == QLatin1String("key")) {
+    } else if (cmd == QLatin1String("key") || cmd == QLatin1String("type")) {
+        if (!m_window->isActive()) {
+            m_window->requestActivate();
+            if (!QTest::qWaitForWindowActive(m_window.data(), 2000))
+                std::printf("ui-script: note: window did not become active; key input may be ignored\n");
+        }
+        if (cmd == QLatin1String("type")) {
+            for (const QChar c : arg)   // keyClicks() exists for widgets only
+                QTest::keyClick(m_window.data(), c.toLatin1());
+            std::fflush(stdout);
+            return true;
+        }
         const QKeySequence seq = QKeySequence::fromString(arg);
         if (seq.isEmpty()) {
             std::printf("ui-script: FAIL unknown key '%s'\n", qPrintable(arg));
@@ -82,9 +98,6 @@ bool UiScript::run(const QString &rawLine)
         }
         const QKeyCombination k = seq[0];
         QTest::keyClick(m_window.data(), k.key(), k.keyboardModifiers());
-    } else if (cmd == QLatin1String("type")) {
-        for (const QChar c : arg)   // keyClicks() exists for widgets only
-            QTest::keyClick(m_window.data(), c.toLatin1());
     } else if (cmd == QLatin1String("click")) {
         QTest::mouseClick(m_window.data(), Qt::LeftButton, {}, pt(0));
     } else if (cmd == QLatin1String("rclick")) {

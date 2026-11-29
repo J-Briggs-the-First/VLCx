@@ -56,10 +56,13 @@ expect contextMenu.opened
 shot 06-right-click-menu
 key Esc
 wait 300
+# Menu key opens it at a fixed place (505, 240); "Video" is the 8th row.
 key Menu
 wait 500
+move 600 470
 move 605 486
 wait 900
+expect contextMenu.itemAt(7).subMenu.opened
 shot 07-right-click-video-submenu
 key Esc
 key Esc
@@ -96,8 +99,10 @@ wait 800
 expect player.adjust.saturation > 1.4
 shot 11-sidebar-vivid-applied
 eval player.resetAdjust()
-click 1040 22
-wait 600
+# Sidebar is 420 px wide (x 860-1280): tabs at 912, 1008, 1104, 1200.
+click 1104 22
+wait 800
+expect sidebar.tab === "audio"
 shot 12-sidebar-audio-eq
 key H
 key H
@@ -116,13 +121,15 @@ wait 600
 expect rightPanel === "queue"
 expect queueModel.count === 4
 shot 13-queue-panel
-drag 861 154 861 60
+drag 877 154 877 60
 wait 800
 expect player.queueItems()[0].title === "The_Wand_S01E07.mp4"
 expect player.queueItems()[1].title === "The_Wand_S01E05.mp4"
 shot 14-queue-after-drag
-click 1256 702
+# With a 420-px panel open the bar is narrower, so its queue button is at x = 860 - 24.
+click 836 702
 wait 400
+expect rightPanel === ""
 
 # ---------------------------------------------------------------------------------------------
 log 6. Library: browse to a season and binge it
@@ -149,6 +156,9 @@ shot 18-playing-from-library
 
 # ---------------------------------------------------------------------------------------------
 log 7. Compact folder panel (click the show name)
+# The bars hide while playing; like a person, move the mouse first so they show, then click.
+move 640 16
+wait 400
 click 640 16
 wait 1200
 expect rightPanel === "folder"
@@ -158,6 +168,8 @@ wait 300
 
 # ---------------------------------------------------------------------------------------------
 log 8. Menus and dialogs
+move 46 16
+wait 400
 click 46 16
 wait 500
 expect moreMenu.opened
@@ -188,6 +200,7 @@ wait 800
 click 115 136
 wait 1500
 shot 24-library-music-albums
-click 1015 162
-wait 1000
+click 115 174
+wait 1500
+expect libraryView.location === "network"
 shot 25-library-network

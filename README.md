@@ -24,7 +24,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.6.0: player, menus, media sidebar, queue, library, music and network (Linux).** It does:
+**v0.6.1: player, menus, media sidebar, queue, library, music and network (Linux).** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -127,6 +127,14 @@ This runs three tests:
 
   It is skipped if `ffmpeg` is missing.
 
+### UI check (real input, screenshots)
+
+```bash
+tools/ui-check.sh
+```
+
+This builds a demo library, drives the app with real keyboard and mouse input (on a virtual X display when `xvfb` is installed, otherwise offscreen), and checks its state after each step. It writes screenshots to [`preview/screens`](preview/). The steps live in [`tools/ui-check.vxs`](tools/ui-check.vxs); any build can run its own script with `vlcx --ui-script <file>`.
+
 ### 4. Run
 
 ```bash
@@ -178,6 +186,7 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 | `--grab shot.png --grab-after 3000` | Save a screenshot of the window, then quit. With `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software` this works without a display. |
 | `--paused` | Pause as soon as playback starts. |
 | `--add-to-library <folder>` (with `--music` for music) | Add a folder to the library and scan it. |
+| `--ui-script <file>` (`--ui-out`, `--ui-demo`, `--ui-format`) | Drive the UI from a script of input steps and checks (see `tools/ui-check.vxs`). |
 | `--panel <name>` | Open a surface after start, for screenshots: `audio`, `subtitles`, `video` (track popup), `context`, `more` (menus), `network`, `capture`, `convert`, `stream`, `about` (dialogs), `sidebar-playback`, `sidebar-video`, `sidebar-audio`, `sidebar-subtitles`, `queue`, `folder`, `library`, `library:<location>` (`videos`, `music`, `recent`, `playlists`, `network` or a folder path), or `snapshot`. |
 | `--quit-after <ms>` | Quit after a delay. The exit code is 1 if QML logged warnings. |
 | `VLCX_VLC_ARGS="--verbose=2"` | Extra libVLC options, for debugging. |
