@@ -27,8 +27,10 @@ Rectangle {
     clip: true
 
     Component.onCompleted: {
-        if (!isFolder && item.path)
-            source = item.thumb || library.thumbnail(item.path)
+        if (item.thumb)
+            source = item.thumb          // albums, artists and genres carry their cover
+        else if (item.type === "media" && item.path)
+            source = library.thumbnail(item.path)
     }
     Connections {
         target: root.library
@@ -54,7 +56,7 @@ Rectangle {
     }
 
     Rectangle { // duration badge
-        visible: root.showDuration && !root.isFolder && root.item.durationMs > 0 && root.width > 120
+        visible: root.showDuration && root.item.type === "media" && root.item.durationMs > 0 && root.width > 120
         anchors { right: parent.right; bottom: parent.bottom; margins: 6 }
         width: durationLabel.implicitWidth + 8
         height: 18

@@ -105,7 +105,9 @@ void Thumbnailer::onParsed()
         const QString title = meta(libvlc_meta_Title);
         if (!title.isEmpty() && title != QFileInfo(m_current->path).fileName())
             m_meta.insert(QStringLiteral("title"), title);
-        for (auto [key, name] : { std::pair { libvlc_meta_Artist, "artist" }, std::pair { libvlc_meta_Album, "album" } }) {
+        for (auto [key, name] : { std::pair { libvlc_meta_Artist, "artist" }, std::pair { libvlc_meta_Album, "album" },
+                                  std::pair { libvlc_meta_AlbumArtist, "albumArtist" }, std::pair { libvlc_meta_Genre, "genre" },
+                                  std::pair { libvlc_meta_TrackNumber, "track" }, std::pair { libvlc_meta_Date, "year" } }) {
             const QString v = meta(key);
             if (!v.isEmpty())
                 m_meta.insert(QLatin1String(name), v);

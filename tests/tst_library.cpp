@@ -2,6 +2,7 @@
 // Builds a small media tree with ffmpeg; skipped when ffmpeg is missing.
 
 #include "engine/VlcPlayer.h"
+#include "engine/NetworkBrowser.h"
 #include "library/Library.h"
 #include "models/QueueModel.h"
 
@@ -251,14 +252,156 @@ private slots:
         QCOMPARE(reader.size().height(), 240);
         QCOMPARE(lib.thumbnail(m_long), image);                          // cached
 
-        lib.thumbnail(m_song);                                           // audio: tags (no cover art)
-        QTRY_VERIFY_WITH_TIMEOUT(ready.count() >= 2, 20000);
+        // Audio tags are read by the background sweep after the scan.
+        QTRY_COMPARE_WITH_TIMEOUT(lib.search("Juxtopposed").size(), 1, 20000);
         const QVariantList found = lib.search("Juxtopposed");
         QCOMPARE(found.size(), 1);
         QCOMPARE(found.first().toMap().value("title").toString(), QStringLiteral("Main Theme"));
         QCOMPARE(found.first().toMap().value("album").toString(), QStringLiteral("Redesign OST"));
         QCOMPARE(lib.thumbnail(m_song), QString());                      // no art: not retried forever
-        QCOMPARE(names(lib.browse("music")), QStringList { "Juxtopposed" });
+        QCOMPARE(names(lib.browse("music")), QStringList { "Redesign OST" });        // Music opens on Albums
+        QCOMPARE(names(lib.browse("music:folders")), QStringList { "Juxtopposed" });
+    }
+
+    void musicViews()
+    {
+        const QString music = m_dir.filePath("Music2");
+        auto song = [&](const QString &file, const QStringList &tags) {
+            QStringList args { "-f", "lavfi", "-i", "sine=frequency=500", "-t", "1", "-c:a", "libmp3lame" };
+            for (const QString &t : tags)
+                args << "-metadata" << t;
+            args << music + "/" + file;
+            QVERIFY(ffmpeg(args));
+        };
+        QDir().mkpath(music + "/Mixed");
+        song("Mixed/b.mp3", { "title=Second Song", "artist=Juxtopposed", "album=Redesign OST", "genre=Soundtrack", "track=2" });
+        song("Mixed/a.mp3", { "title=First Song", "artist=Juxtopposed", "album=Redesign OST", "genre=Soundtrack", "track=1/12" });
+        song("Mixed/c.mp3", { "title=Highway", "artist=Juxtopposed", "album=Night Drive", "genre=Synthwave", "track=1", "date=2026" });
+        song("Mixed/untagged.mp3", {});
+
+        Library lib;
+        setUp(lib, "music");
+        QVERIFY(lib.addRoot(QUrl::fromLocalFile(music), "music"));
+        // Tags are read in the background after the scan; the views fill in when it's done.
+        QTRY_COMPARE_WITH_TIMEOUT(names(lib.browse("music:albums")), (QStringList { "Night Drive", "Redesign OST", "Unknown album" }), 20000);
+
+        const QVariantList albums = lib.browse("music");
+        const QVariantMap ost = albums.at(1).toMap();
+        QCOMPARE(ost.value("type").toString(), QStringLiteral("album"));
+        QCOMPARE(ost.value("artist").toString(), QStringLiteral("Juxtopposed"));
+        QCOMPARE(ost.value("count").toInt(), 2);
+        QCOMPARE(albums.at(0).toMap().value("year").toString(), QStringLiteral("2026"));
+
+        // An album lists its songs in track order (not file-name order).
+        QStringList titles;
+        for (const QVariant &v : lib.browse(ost.value("location").toString()))
+            titles << v.toMap().value("title").toString();
+        QCOMPARE(titles, (QStringList { "First Song", "Second Song" }));
+        QCOMPARE(lib.mediaUrlsUnder(ost.value("location").toString()).first().fileName(), QStringLiteral("a.mp3"));
+        QStringList crumbs;
+        for (const QVariant &c : lib.breadcrumbs(ost.value("location").toString()))
+            crumbs << c.toMap().value("name").toString();
+        QCOMPARE(crumbs, (QStringList { "Music", "Albums", "Redesign OST" }));
+
+        QCOMPARE(names(lib.browse("music:artists")), (QStringList { "Juxtopposed", "Unknown artist" }));
+        const QVariantList artist = lib.browse("music:artist:Juxtopposed");
+        QCOMPARE(artist.at(0).toMap().value("type").toString(), QStringLiteral("album"));   // 2 albums, then 3 songs
+        QCOMPARE(artist.size(), 5);
+        QCOMPARE(names(lib.browse("music:genres")), (QStringList { "Soundtrack", "Synthwave", "Unknown genre" }));
+        QCOMPARE(lib.browse("music:genre:Soundtrack").size(), 2);
+        QCOMPARE(lib.browse("music:songs").size(), 4);
+        QCOMPARE(lib.browse("music:songs", "name", "highway").size(), 1);
+        QCOMPARE(lib.sectionOf("music:album:x\ty"), QStringLiteral("music"));
+    }
+
+    void coverArtAndNowPlaying()
+    {
+        // An MP3 with an embedded front cover.
+        const QString cover = m_dir.filePath("cover.png");
+        QVERIFY(ffmpeg({ "-f", "lavfi", "-i", "color=c=0xD37918:size=300x300", "-frames:v", "1", cover }));
+        const QString plain = m_dir.filePath("plain.mp3");
+        QVERIFY(ffmpeg({ "-f", "lavfi", "-i", "sine=frequency=600", "-t", "3", "-c:a", "libmp3lame", plain }));
+        const QString withArt = m_dir.filePath("Art/withart.mp3");
+        QDir().mkpath(QFileInfo(withArt).absolutePath());
+        QVERIFY(ffmpeg({ "-i", plain, "-i", cover, "-map", "0", "-map", "1", "-c", "copy", "-id3v2_version", "3",
+                         "-metadata", "title=Covered", "-metadata", "artist=Juxtopposed", "-metadata", "album=Orange",
+                         "-metadata:s:v", "comment=Cover (front)", withArt }));
+
+        Library lib;
+        setUp(lib, "art");
+        lib.addRoot(QUrl::fromLocalFile(QFileInfo(withArt).absolutePath()), "music");
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.browse("music").isEmpty() && !lib.browse("music").first().toMap().value("thumb").toString().isEmpty(), 20000);
+        QVERIFY(QFileInfo::exists(lib.browse("music").first().toMap().value("thumb").toString()));   // album art from the tag
+
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(withArt) });
+        QTRY_COMPARE_WITH_TIMEOUT(player.metadata().value("artist").toString(), QStringLiteral("Juxtopposed"), 10000);
+        QCOMPARE(player.metadata().value("album").toString(), QStringLiteral("Orange"));
+        QCOMPARE(player.metadata().value("title").toString(), QStringLiteral("Covered"));
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(player.metadata().value("artworkUrl").toUrl().toLocalFile()), 10000);
+        player.stop();
+    }
+
+    void watchesFolders()
+    {
+        const QString folder = m_dir.filePath("Watched");
+        QDir().mkpath(folder + "/Season 1");
+        QVERIFY(QFile::copy(m_ep2, folder + "/Season 1/e1.mkv"));
+
+        Library lib;
+        setUp(lib, "watch");
+        lib.setRescanDelay(300);
+        QSignalSpy scanned(&lib, &Library::scanFinished);
+        lib.addRoot(QUrl::fromLocalFile(folder), "video");
+        QTRY_COMPARE_WITH_TIMEOUT(scanned.count(), 1, 10000);
+        QVERIFY(lib.watching());
+
+        // New file in a watched folder: picked up without asking.
+        QVERIFY(QFile::copy(m_ep2, folder + "/Season 1/e2.mkv"));
+        QTRY_COMPARE_WITH_TIMEOUT(scanned.count(), 2, 10000);
+        QCOMPARE(scanned.last().at(0).toInt(), 1);
+        // Deleted file: removed.
+        QVERIFY(QFile::remove(folder + "/Season 1/e1.mkv"));
+        QTRY_COMPARE_WITH_TIMEOUT(scanned.count(), 3, 10000);
+        QCOMPARE(scanned.last().at(1).toInt(), 1);
+        QCOMPARE(names(lib.browse(folder + "/Season 1")), QStringList { "e2.mkv" });
+    }
+
+    void networkBrowsing()
+    {
+        NetworkBrowser net;
+        QStringList services;
+        for (const QVariant &s : net.services())
+            services << s.toMap().value("name").toString();
+        QVERIFY2(services.contains("upnp"), qPrintable(services.join(", ")));
+
+        // Browsing goes through libVLC's parser, so a plain folder works like a share.
+        const QString share = m_dir.filePath("Share");
+        QDir().mkpath(share + "/Inner");
+        QVERIFY(QFile::copy(m_ep2, share + "/movie.mkv"));
+        QFile txt(share + "/readme.txt");
+        QVERIFY(txt.open(QIODevice::WriteOnly));
+        txt.close();
+        QSignalSpy browsed(&net, &NetworkBrowser::browsed);
+        net.browse(QUrl::fromLocalFile(share));
+        QTRY_COMPARE_WITH_TIMEOUT(browsed.count(), 1, 15000);
+        QCOMPARE(browsed.first().at(2).toString(), QString());
+        QStringList entries;
+        for (const QVariant &v : browsed.first().at(1).toList())
+            entries << v.toMap().value("name").toString() + ":" + v.toMap().value("type").toString();
+        entries.sort();
+        QCOMPARE(entries, (QStringList { "Inner:folder", "movie.mkv:media" }));   // readme.txt left out
+
+        net.browse(QUrl());
+        QCOMPARE(browsed.count(), 2);
+        QVERIFY(!browsed.last().at(2).toString().isEmpty());
+
+        net.startDiscovery();
+        QVERIFY(net.discovering());
+        QTest::qWait(500);
+        net.stopDiscovery();
+        QVERIFY(!net.discovering());
+        QVERIFY(net.servers().isEmpty());
     }
 
     void queueEditing()

@@ -36,6 +36,9 @@ class VlcPlayer : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY mediaChanged)
     Q_PROPERTY(QString folderName READ folderName NOTIFY mediaChanged)
     Q_PROPERTY(QUrl currentUrl READ currentUrl NOTIFY mediaChanged)
+    // Tags of what is playing, for the now-playing view (brief §6: music "with a massive cover art").
+    // nowPlaying is a radio station's current song (ICY metadata). artworkUrl is a local file or empty.
+    Q_PROPERTY(QVariantMap metadata READ metadata NOTIFY metadataChanged)
     Q_PROPERTY(int queueIndex READ queueIndex NOTIFY navigationChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueChanged)
     Q_PROPERTY(bool canPrevious READ canPrevious NOTIFY navigationChanged)
@@ -102,6 +105,7 @@ public:
     QString title() const;
     QString folderName() const;
     QUrl currentUrl() const { return m_index >= 0 ? m_queue.at(m_index).url : QUrl(); }
+    QVariantMap metadata() const { return m_meta; }
     int queueIndex() const { return m_index; }
     int queueCount() const { return int(m_queue.size()); }
     bool canPrevious() const { return m_index > 0 || (m_loopMode == QLatin1String("all") && m_queue.size() > 1); }
@@ -263,6 +267,7 @@ signals:
     void errorStringChanged();
     void endReached();
     void navigationChanged();   // queueIndex, canNext, canPrevious
+    void metadataChanged();
     void tracksChanged();
     void audioDevicesChanged();
     void delaysChanged();
@@ -288,6 +293,9 @@ private:
     void setError(const QString &error);
     void applyAudioState();
     bool expandSubitems();
+    void watchMedia();           // follow the current media's tag changes
+    void refreshMetadata();
+    static void handleMediaEvent(const libvlc_event_t *event, void *opaque);
     bool createEngine();
     void destroyEngine();
     void restartEngine();
@@ -332,6 +340,8 @@ private:
     bool m_shuffle = false;
     int m_stereoMode = 0;          // 0 = leave libVLC's choice
     QStringList m_recent;          // most recent first, stored as "url\tname"
+    struct libvlc_media_t *m_watchedMedia = nullptr;
+    QVariantMap m_meta;
 
     QString m_prefAudioLang;
     QString m_prefSubLang;

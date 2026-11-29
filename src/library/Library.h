@@ -7,6 +7,8 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFileSystemWatcher>
+#include <QTimer>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -30,6 +32,8 @@ class Library : public QObject {
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(bool empty READ empty NOTIFY revisionChanged)              // no folders added yet
+    // Rescans by itself when files appear, change or disappear in the library folders.
+    Q_PROPERTY(bool watching READ watching NOTIFY watchingChanged)
 
 public:
     explicit Library(QObject *parent = nullptr);
@@ -45,6 +49,9 @@ public:
     bool scanning() const { return m_scanning; }
     int revision() const { return m_revision; }
     bool empty() const;
+    bool watching() const { return !m_watcher.directories().isEmpty(); }
+    // Debounce for change bursts (copying a season); tests shorten it.
+    void setRescanDelay(int ms) { m_rescanDelay.setInterval(ms); }
 
     // --- Folders ---
     Q_INVOKABLE bool addRoot(const QUrl &folder, const QString &kind); // kind: "video" | "music"
@@ -107,6 +114,7 @@ signals:
     void revisionChanged();
     void scanningChanged();
     void scanFinished(int added, int removed);
+    void watchingChanged();
     void thumbnailReady(const QString &path, const QString &image);
 
 private:
@@ -116,6 +124,9 @@ private:
     void bump();
     void applyScan(const QVariantList &found, const QStringList &scannedRoots);
     void onThumbnail(const QString &path, const QString &image, const QVariantMap &meta);
+    void sweepTags();
+    void updateWatches(const QStringList &folders);
+    QVariantList browseMusic(const QString &location, const QString &sort, const QString &filter) const;
 
     // Progress tracking
     void onMediaChanged();
@@ -134,6 +145,10 @@ private:
     int m_revision = 0;
     Thumbnailer *m_thumbnailer = nullptr;
     QSet<QString> m_thumbRequested;
+    bool m_tagsChanged = false;
+    QFileSystemWatcher m_watcher;
+    QTimer m_rescanDelay;
+    bool m_rescanPending = false;      // a change arrived during a scan
 
     // Item currently tracked for progress
     QUrl m_trackedUrl;

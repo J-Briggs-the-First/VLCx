@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.5.0
+    VERSION 0.6.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -32,6 +32,7 @@ qt_add_qml_module(vlcx
         src/engine/VlcPlayerEffects.cpp
         src/engine/VideoSurface.h src/engine/VideoSurface.cpp
         src/engine/MediaConverter.h src/engine/MediaConverter.cpp
+        src/engine/NetworkBrowser.h src/engine/NetworkBrowser.cpp
         src/AppUtils.h src/AppUtils.cpp
         src/presets/PresetStore.h src/presets/PresetStore.cpp
         src/models/QueueModel.h src/models/QueueModel.cpp
@@ -96,6 +97,7 @@ qt_add_qml_module(vlcx
         qml/library/LibraryView.qml
         qml/library/FolderPanel.qml
         qml/dialogs/NewPlaylistDialog.qml
+        qml/controls/NowPlaying.qml
 )
 
 target_compile_definitions(vlcx PRIVATE VLCX_VERSION="${PROJECT_VERSION}")

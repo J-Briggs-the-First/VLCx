@@ -136,6 +136,11 @@ bool VlcPlayer::createEngine()
 
 void VlcPlayer::destroyEngine()
 {
+    if (m_watchedMedia) {
+        libvlc_event_detach(libvlc_media_event_manager(m_watchedMedia), libvlc_MediaMetaChanged, &VlcPlayer::handleMediaEvent, this);
+        libvlc_media_release(m_watchedMedia);
+        m_watchedMedia = nullptr;
+    }
     if (m_player) {
         // Detach first so no further events are queued to this object, then stop synchronously.
         libvlc_event_manager_t *em = libvlc_media_player_event_manager(m_player);
@@ -178,6 +183,7 @@ void VlcPlayer::handleEvent(const libvlc_event_t *event, void *opaque)
             p->applyEngineState();
             p->applyDelays();
             p->refreshTracks();
+            p->refreshMetadata();
             if (p->m_restoring) {
                 p->m_restoring = false;
                 if (p->m_restoreTime > 0)
@@ -431,6 +437,7 @@ void VlcPlayer::playIndex(int index)
         libvlc_media_add_option(media, opt.toLocal8Bit().constData());
     libvlc_media_player_set_media(m_player, media);
     libvlc_media_release(media); // the player holds its own reference
+    watchMedia();
 
     m_index = index;
     m_time = 0;
@@ -975,4 +982,64 @@ void VlcPlayer::clearRecent()
     m_recent.clear();
     QSettings().remove(QStringLiteral("recent/media"));
     emit recentMediaChanged();
+}
+
+// ---- Now-playing metadata --------------------------------------------------------------------------
+
+void VlcPlayer::watchMedia()
+{
+    if (m_watchedMedia) {
+        libvlc_event_detach(libvlc_media_event_manager(m_watchedMedia), libvlc_MediaMetaChanged, &VlcPlayer::handleMediaEvent, this);
+        libvlc_media_release(m_watchedMedia);
+        m_watchedMedia = nullptr;
+    }
+    if (m_player)
+        m_watchedMedia = libvlc_media_player_get_media(m_player); // a new reference
+    if (m_watchedMedia)
+        libvlc_event_attach(libvlc_media_event_manager(m_watchedMedia), libvlc_MediaMetaChanged, &VlcPlayer::handleMediaEvent, this);
+    if (!m_meta.isEmpty()) {
+        m_meta.clear();
+        emit metadataChanged();
+    }
+}
+
+void VlcPlayer::handleMediaEvent(const libvlc_event_t *event, void *opaque)
+{
+    if (event->type != libvlc_MediaMetaChanged)
+        return;
+    auto *self = static_cast<VlcPlayer *>(opaque);
+    const QPointer<VlcPlayer> guard(self);
+    // Tags often arrive several at a time: refresh once, shortly after.
+    QMetaObject::invokeMethod(self, [guard] { if (guard) QTimer::singleShot(30, guard.data(), &VlcPlayer::refreshMetadata); },
+                              Qt::QueuedConnection);
+}
+
+void VlcPlayer::refreshMetadata()
+{
+    if (!m_watchedMedia)
+        return;
+    auto meta = [this](libvlc_meta_t key) {
+        char *v = libvlc_media_get_meta(m_watchedMedia, key);
+        const QString s = v ? QString::fromUtf8(v).trimmed() : QString();
+        libvlc_free(v);
+        return s;
+    };
+    QVariantMap m;
+    const QString title = meta(libvlc_meta_Title);
+    if (!title.isEmpty() && title != currentUrl().fileName(QUrl::FullyDecoded))
+        m.insert(QStringLiteral("title"), title);
+    for (auto [key, name] : { std::pair { libvlc_meta_Artist, "artist" }, std::pair { libvlc_meta_Album, "album" },
+                              std::pair { libvlc_meta_Genre, "genre" }, std::pair { libvlc_meta_Date, "year" },
+                              std::pair { libvlc_meta_NowPlaying, "nowPlaying" } }) {
+        const QString v = meta(key);
+        if (!v.isEmpty())
+            m.insert(QLatin1String(name), v);
+    }
+    const QUrl art(meta(libvlc_meta_ArtworkURL));
+    if (art.isLocalFile() && QFileInfo::exists(art.toLocalFile()))
+        m.insert(QStringLiteral("artworkUrl"), art);
+    if (m != m_meta) {
+        m_meta = m;
+        emit metadataChanged();
+    }
 }

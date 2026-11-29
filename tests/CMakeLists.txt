@@ -18,6 +18,7 @@ set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayerEffects.cpp
     ${PROJECT_SOURCE_DIR}/src/engine/VideoSurface.h ${PROJECT_SOURCE_DIR}/src/engine/VideoSurface.cpp
     ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.h ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.cpp
+    ${PROJECT_SOURCE_DIR}/src/engine/NetworkBrowser.h ${PROJECT_SOURCE_DIR}/src/engine/NetworkBrowser.cpp
     ${PROJECT_SOURCE_DIR}/src/AppUtils.h ${PROJECT_SOURCE_DIR}/src/AppUtils.cpp
     ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.h ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.cpp
     ${PROJECT_SOURCE_DIR}/src/models/QueueModel.h ${PROJECT_SOURCE_DIR}/src/models/QueueModel.cpp

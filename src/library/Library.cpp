@@ -16,6 +16,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <climits>
 #include <memory>
 
 namespace {
@@ -43,15 +44,24 @@ const char *const kMigrations[] = {
        CREATE TABLE streams (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
                              added_at INTEGER NOT NULL);
        CREATE TABLE pins (kind TEXT NOT NULL, target TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY (kind, target));)",
+    // v2 (phase 4b): music tags for Albums / Artists / Genres, and whether the tags have been read.
+    R"(ALTER TABLE media ADD COLUMN album_artist TEXT NOT NULL DEFAULT '';
+       ALTER TABLE media ADD COLUMN genre TEXT NOT NULL DEFAULT '';
+       ALTER TABLE media ADD COLUMN track INTEGER NOT NULL DEFAULT 0;
+       ALTER TABLE media ADD COLUMN year TEXT NOT NULL DEFAULT '';
+       ALTER TABLE media ADD COLUMN tagged INTEGER NOT NULL DEFAULT 0;
+       CREATE INDEX media_kind ON media(kind);)",
 };
 
 // Columns every media query returns, in this order (see mediaRow()).
 const char *const kMediaColumns =
     "m.path, m.url, m.name, m.kind, m.duration_ms, m.added_at, m.thumb, m.title, m.artist, m.album, "
-    "h.position_ms, h.duration_ms, h.watched, h.play_count, h.last_played, h.title";
+    "h.position_ms, h.duration_ms, h.watched, h.play_count, h.last_played, h.title, "
+    "m.genre, m.track, m.year, m.album_artist";
 const char *const kHistoryColumns =
     "m.path, h.url, m.name, m.kind, m.duration_ms, m.added_at, m.thumb, m.title, m.artist, m.album, "
-    "h.position_ms, h.duration_ms, h.watched, h.play_count, h.last_played, h.title";
+    "h.position_ms, h.duration_ms, h.watched, h.play_count, h.last_played, h.title, "
+    "m.genre, m.track, m.year, m.album_artist";
 
 qint64 now() { return QDateTime::currentSecsSinceEpoch(); }
 
@@ -89,6 +99,12 @@ Library::Library(QObject *parent)
     m_thumbnailer = new Thumbnailer(this);
     connect(m_thumbnailer, &Thumbnailer::finished, this, &Library::onThumbnail);
     m_sinceSave.start();
+
+    // A change in a watched folder schedules one rescan; bursts collapse into it.
+    m_rescanDelay.setSingleShot(true);
+    m_rescanDelay.setInterval(2000);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_rescanDelay.start(); });
+    connect(&m_rescanDelay, &QTimer::timeout, this, &Library::rescan);
     open();
 }
 
@@ -213,6 +229,10 @@ QVariantMap Library::mediaRow(const QSqlQuery &q) const
         { QStringLiteral("watched"), q.value(12).toInt() != 0 },
         { QStringLiteral("playCount"), q.value(13).toInt() },
         { QStringLiteral("lastPlayed"), q.value(14).toLongLong() },
+        { QStringLiteral("genre"), q.value(16).toString() },
+        { QStringLiteral("track"), q.value(17).toInt() },
+        { QStringLiteral("year"), q.value(18).toString() },
+        { QStringLiteral("albumArtist"), q.value(19).toString() },
     };
 }
 
@@ -262,6 +282,34 @@ bool Library::addRoot(const QUrl &folder, const QString &kind)
     return true;
 }
 
+void Library::updateWatches(const QStringList &folders)
+{
+    // inotify watches are a shared system resource: cap them, and rely on manual rescans beyond that.
+    constexpr int kMaxWatches = 4000;
+    QStringList rootPaths;
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.exec(QStringLiteral("SELECT path FROM roots"));
+    while (q.next())
+        rootPaths.append(q.value(0).toString());
+    QStringList wanted;
+    for (const QString &f : folders) {
+        const bool underRoot = std::any_of(rootPaths.cbegin(), rootPaths.cend(), [&f](const QString &root) {
+            return f == root || f.startsWith(root + QLatin1Char('/'));
+        });
+        if (underRoot && QFileInfo(f).isDir())
+            wanted.append(f);
+        if (wanted.size() >= kMaxWatches)
+            break;
+    }
+    const bool was = watching();
+    if (!m_watcher.directories().isEmpty())
+        m_watcher.removePaths(m_watcher.directories());
+    if (!wanted.isEmpty())
+        m_watcher.addPaths(wanted);
+    if (was != watching())
+        emit watchingChanged();
+}
+
 void Library::removeRoot(const QString &path)
 {
     QSqlDatabase db = QSqlDatabase::database(m_connection);
@@ -282,8 +330,10 @@ void Library::removeRoot(const QString &path)
 
 void Library::rescan()
 {
-    if (m_scanning)
+    if (m_scanning) {
+        m_rescanPending = true;
         return;
+    }
     QStringList rootPaths;
     for (const QVariant &r : roots())
         rootPaths.append(r.toMap().value(QStringLiteral("path")).toString());
@@ -313,8 +363,25 @@ void Library::rescan()
     connect(worker, &QThread::finished, this, [this, worker, found, rootPaths] {
         worker->deleteLater();
         applyScan(*found, rootPaths);
+        // Watch the roots and every folder that holds media (and the folders between).
+        QSet<QString> folders(rootPaths.cbegin(), rootPaths.cend());
+        for (const QVariant &v : std::as_const(*found)) {
+            QString f = v.toMap().value(QStringLiteral("folder")).toString();
+            while (!f.isEmpty() && !folders.contains(f)) {
+                folders.insert(f);
+                const QString parent = QFileInfo(f).path();
+                if (parent == f)
+                    break;
+                f = parent;
+            }
+        }
+        updateWatches(QStringList(folders.cbegin(), folders.cend()));
         m_scanning = false;
         emit scanningChanged();
+        if (m_rescanPending) {
+            m_rescanPending = false;
+            m_rescanDelay.start();
+        }
     });
     worker->start(QThread::LowPriority);
 }
@@ -380,6 +447,7 @@ void Library::applyScan(const QVariantList &found, const QStringList &scannedRoo
     db.commit();
     emit scanFinished(added, int(existing.size()));
     bump();
+    sweepTags();
 }
 
 // ---- Browsing -------------------------------------------------------------------------------------
@@ -405,6 +473,8 @@ QString Library::sectionOf(const QString &location) const
 {
     if (location == QLatin1String("videos") || location == QLatin1String("music"))
         return location;
+    if (location.startsWith(QLatin1String("music:")))
+        return QStringLiteral("music");
     QString best;
     QString kind;
     for (const QVariant &r : roots()) {
@@ -426,8 +496,32 @@ QVariantList Library::breadcrumbs(const QString &location) const
     };
     if (location == QLatin1String("videos"))
         return { crumb(tr("Videos"), location) };
-    if (location == QLatin1String("music"))
-        return { crumb(tr("Music"), location) };
+    if (location == QLatin1String("music") || location == QLatin1String("music:albums"))
+        return { crumb(tr("Music"), QStringLiteral("music")), crumb(tr("Albums"), QStringLiteral("music:albums")) };
+    if (location.startsWith(QLatin1String("music:"))) {
+        const QString rest = location.mid(6);
+        const QVariantList music { crumb(tr("Music"), QStringLiteral("music")) };
+        if (rest == QLatin1String("songs")) return music + QVariantList { crumb(tr("Songs"), location) };
+        if (rest == QLatin1String("artists")) return music + QVariantList { crumb(tr("Artists"), location) };
+        if (rest == QLatin1String("genres")) return music + QVariantList { crumb(tr("Genres"), location) };
+        if (rest == QLatin1String("folders")) return music + QVariantList { crumb(tr("Folders"), location) };
+        if (rest.startsWith(QLatin1String("album:"))) {
+            const QString album = rest.mid(6).section(QLatin1Char('\t'), 1);
+            return music + QVariantList { crumb(tr("Albums"), QStringLiteral("music:albums")),
+                                          crumb(album.isEmpty() ? tr("Unknown album") : album, location) };
+        }
+        if (rest.startsWith(QLatin1String("artist:"))) {
+            const QString artist = rest.mid(7);
+            return music + QVariantList { crumb(tr("Artists"), QStringLiteral("music:artists")),
+                                          crumb(artist.isEmpty() ? tr("Unknown artist") : artist, location) };
+        }
+        if (rest.startsWith(QLatin1String("genre:"))) {
+            const QString genre = rest.mid(6);
+            return music + QVariantList { crumb(tr("Genres"), QStringLiteral("music:genres")),
+                                          crumb(genre.isEmpty() ? tr("Unknown genre") : genre, location) };
+        }
+        return music;
+    }
     const QVariantList allRoots = roots();
 
     QString root;
@@ -445,6 +539,8 @@ QVariantList Library::breadcrumbs(const QString &location) const
 
     const QString section = kind == QLatin1String("music") ? QStringLiteral("music") : QStringLiteral("videos");
     out.append(crumb(section == QLatin1String("music") ? tr("Music") : tr("Videos"), section));
+    if (section == QLatin1String("music"))
+        out.append(crumb(tr("Folders"), QStringLiteral("music:folders")));
     if (singleRoot(allRoots, section) != root)   // the section already is this folder otherwise
         out.append(crumb(QFileInfo(root).fileName(), root));
     QString path = root;
@@ -457,6 +553,11 @@ QVariantList Library::breadcrumbs(const QString &location) const
 
 QVariantList Library::browse(const QString &location, const QString &sort, const QString &filter) const
 {
+    if (location == QLatin1String("music") || (location.startsWith(QLatin1String("music:")) && location != QLatin1String("music:folders")))
+        return browseMusic(location, sort, filter);
+    if (location == QLatin1String("music:folders"))
+        return browse(QStringLiteral("music-folders"), sort, filter);
+
     QVariantList folders;
     QVariantList media;
     QSqlDatabase db = QSqlDatabase::database(m_connection);
@@ -472,11 +573,12 @@ QVariantList Library::browse(const QString &location, const QString &sort, const
         return c.next() ? c.value(0).toInt() : 0;
     };
 
-    if (location == QLatin1String("videos") || location == QLatin1String("music")) {
-        const QString only = singleRoot(roots(), location);
+    if (location == QLatin1String("videos") || location == QLatin1String("music-folders")) {
+        const QString section = location == QLatin1String("videos") ? location : QStringLiteral("music");
+        const QString only = singleRoot(roots(), section);
         if (!only.isEmpty())
             return browse(only, sort, filter);
-        const QString kind = location == QLatin1String("music") ? QStringLiteral("music") : QStringLiteral("video");
+        const QString kind = section == QLatin1String("music") ? QStringLiteral("music") : QStringLiteral("video");
         for (const QVariant &r : roots()) {
             QVariantMap m = r.toMap();
             if (m.value(QStringLiteral("kind")).toString() != kind || !matches(m.value(QStringLiteral("name")).toString()))
@@ -580,6 +682,18 @@ QVariantList Library::browse(const QString &location, const QString &sort, const
 
 QList<QUrl> Library::mediaUrlsUnder(const QString &folder) const
 {
+    if (folder.startsWith(QLatin1String("music:")) && folder != QLatin1String("music:folders")) {
+        // Album, artist, genre or all songs: in the order the view shows them.
+        QList<QUrl> out;
+        for (const QVariant &v : browseMusic(folder.startsWith(QLatin1String("music:album:")) || folder.startsWith(QLatin1String("music:genre:"))
+                                                 ? folder : (folder.startsWith(QLatin1String("music:artist:")) ? folder : QStringLiteral("music:songs")),
+                                             QStringLiteral("name"), QString())) {
+            const QVariantMap m = v.toMap();
+            if (m.value(QStringLiteral("type")).toString() == QLatin1String("media"))
+                out.append(m.value(QStringLiteral("url")).toUrl());
+        }
+        return out;
+    }
     QStringList paths;
     if (!sectionOf(folder).isEmpty()) {
         QSqlQuery q(QSqlDatabase::database(m_connection));
@@ -741,7 +855,7 @@ void Library::startedPlaying(const QUrl &url, const QString &title)
     q.prepare(QStringLiteral("INSERT INTO history (url, title, play_count, last_played) VALUES (:u, :title, 1, :t) "
                              "ON CONFLICT(url) DO UPDATE SET play_count = play_count + 1, last_played = :t, title = :title"));
     q.bindValue(QStringLiteral(":u"), key(url));
-    q.bindValue(QStringLiteral(":title"), title);
+    q.bindValue(QStringLiteral(":title"), title.isNull() ? QStringLiteral("") : title); // NOT NULL column
     q.bindValue(QStringLiteral(":t"), now());
     q.exec();
     m_sinceSave.restart();
@@ -1044,16 +1158,159 @@ QString Library::thumbnail(const QString &path)
 void Library::onThumbnail(const QString &path, const QString &image, const QVariantMap &meta)
 {
     QSqlQuery q(QSqlDatabase::database(m_connection));
-    q.prepare(QStringLiteral("UPDATE media SET thumb = :thumb, duration_ms = MAX(duration_ms, :d), "
+    q.prepare(QStringLiteral("UPDATE media SET thumb = :thumb, duration_ms = MAX(duration_ms, :d), tagged = 1, "
                              "title = CASE WHEN :title = '' THEN title ELSE :title END, "
                              "artist = CASE WHEN :artist = '' THEN artist ELSE :artist END, "
-                             "album = CASE WHEN :album = '' THEN album ELSE :album END WHERE path = :p"));
+                             "album = CASE WHEN :album = '' THEN album ELSE :album END, "
+                             "album_artist = CASE WHEN :aa = '' THEN album_artist ELSE :aa END, "
+                             "genre = CASE WHEN :genre = '' THEN genre ELSE :genre END, "
+                             "track = CASE WHEN :track = 0 THEN track ELSE :track END, "
+                             "year = CASE WHEN :year = '' THEN year ELSE :year END WHERE path = :p"));
+    // A missing tag must bind as '' rather than NULL (a null QString), or the NOT NULL columns refuse the row.
+    auto tag = [&meta](const char *key) { const QString v = meta.value(QLatin1String(key)).toString(); return v.isNull() ? QStringLiteral("") : v; };
+    q.bindValue(QStringLiteral(":aa"), tag("albumArtist"));
+    q.bindValue(QStringLiteral(":genre"), tag("genre"));
+    q.bindValue(QStringLiteral(":track"), meta.value(QStringLiteral("track")).toString().section(QLatin1Char('/'), 0, 0).toInt());
+    q.bindValue(QStringLiteral(":year"), tag("year").left(4));
     q.bindValue(QStringLiteral(":thumb"), image.isEmpty() ? QStringLiteral("-") : image);
     q.bindValue(QStringLiteral(":d"), meta.value(QStringLiteral("durationMs")).toLongLong());
-    q.bindValue(QStringLiteral(":title"), meta.value(QStringLiteral("title")).toString());
-    q.bindValue(QStringLiteral(":artist"), meta.value(QStringLiteral("artist")).toString());
-    q.bindValue(QStringLiteral(":album"), meta.value(QStringLiteral("album")).toString());
+    q.bindValue(QStringLiteral(":title"), tag("title"));
+    q.bindValue(QStringLiteral(":artist"), tag("artist"));
+    q.bindValue(QStringLiteral(":album"), tag("album"));
     q.bindValue(QStringLiteral(":p"), path);
-    q.exec();
+    if (!q.exec())
+        qWarning("vlcx: could not store artwork/tags for %s: %s", qPrintable(path), qPrintable(q.lastError().text()));
     emit thumbnailReady(path, image);
+    if (meta.contains(QStringLiteral("artist")) || meta.contains(QStringLiteral("album")) || meta.contains(QStringLiteral("genre")))
+        m_tagsChanged = true;
+    if (m_tagsChanged && !m_thumbnailer->busy()) {   // music views refresh once the sweep is done
+        m_tagsChanged = false;
+        bump();
+    }
+}
+
+// Read the tags of every song that hasn't been read yet, in the background, so Albums / Artists /
+// Genres are complete without visiting each song first.
+void Library::sweepTags()
+{
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.exec(QStringLiteral("SELECT path FROM media WHERE kind = 'audio' AND tagged = 0"));
+    while (q.next()) {
+        const QString path = q.value(0).toString();
+        if (m_thumbRequested.contains(path))
+            continue;
+        m_thumbRequested.insert(path);
+        m_thumbnailer->request(path, QStringLiteral("audio"), QString());
+    }
+}
+
+// ---- Music: albums, artists, genres, songs (brief §6) ----------------------------------------------
+
+QVariantList Library::browseMusic(const QString &location, const QString &sort, const QString &filter) const
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connection);
+    QSqlQuery q(db);
+    const QString who = QStringLiteral("(CASE WHEN m.album_artist <> '' THEN m.album_artist ELSE m.artist END)");
+    const QString art = QStringLiteral("MAX(CASE WHEN m.thumb NOT IN ('', '-') THEN m.thumb END)");
+    const auto matches = [&filter](const QString &s) { return filter.isEmpty() || s.contains(filter, Qt::CaseInsensitive); };
+    const QString rest = location == QLatin1String("music") ? QStringLiteral("albums") : location.mid(6);
+    QVariantList groups;
+    QVariantList songs;
+
+    auto songsWhere = [&](const QString &where, const QList<QPair<QString, QVariant>> &binds, bool byTrack) {
+        q.prepare(QStringLiteral("SELECT %1 FROM media m LEFT JOIN history h ON h.url = m.url WHERE m.kind = 'audio' %2")
+                      .arg(QLatin1String(kMediaColumns), where));
+        for (const auto &b : binds)
+            q.bindValue(b.first, b.second);
+        q.exec();
+        while (q.next()) {
+            QVariantMap row = mediaRow(q);
+            if (!matches(row.value(QStringLiteral("title")).toString() + QLatin1Char(' ') + row.value(QStringLiteral("name")).toString()
+                         + QLatin1Char(' ') + row.value(QStringLiteral("artist")).toString()))
+                continue;
+            songs.append(row);
+        }
+        std::sort(songs.begin(), songs.end(), [byTrack, &sort](const QVariant &va, const QVariant &vb) {
+            const QVariantMap a = va.toMap(), b = vb.toMap();
+            if (sort == QLatin1String("added") && a.value(QStringLiteral("addedAt")) != b.value(QStringLiteral("addedAt")))
+                return a.value(QStringLiteral("addedAt")).toLongLong() > b.value(QStringLiteral("addedAt")).toLongLong();
+            if (sort == QLatin1String("recent") && a.value(QStringLiteral("lastPlayed")) != b.value(QStringLiteral("lastPlayed")))
+                return a.value(QStringLiteral("lastPlayed")).toLongLong() > b.value(QStringLiteral("lastPlayed")).toLongLong();
+            if (byTrack) {
+                if (a.value(QStringLiteral("album")) != b.value(QStringLiteral("album")))
+                    return naturalLess(a.value(QStringLiteral("album")).toString(), b.value(QStringLiteral("album")).toString());
+                const int ta = a.value(QStringLiteral("track")).toInt(), tb = b.value(QStringLiteral("track")).toInt();
+                if (ta != tb)
+                    return (ta == 0 ? INT_MAX : ta) < (tb == 0 ? INT_MAX : tb);
+            }
+            auto label = [](const QVariantMap &m) {
+                const QString t = m.value(QStringLiteral("title")).toString();
+                return t.isEmpty() ? m.value(QStringLiteral("name")).toString() : t;
+            };
+            return naturalLess(label(a), label(b));
+        });
+    };
+
+    auto group = [&](const QString &type, const QString &name, const QString &fallback, int count, const QString &thumb,
+                     const QString &loc, const QVariantMap &extra) {
+        QVariantMap g { { QStringLiteral("type"), type }, { QStringLiteral("kind"), QStringLiteral("audio") },
+                        { QStringLiteral("name"), name.isEmpty() ? fallback : name }, { QStringLiteral("count"), count },
+                        { QStringLiteral("thumb"), thumb }, { QStringLiteral("location"), loc } };
+        g.insert(extra);
+        if (matches(g.value(QStringLiteral("name")).toString() + QLatin1Char(' ') + extra.value(QStringLiteral("artist")).toString()))
+            groups.append(g);
+    };
+
+    auto albumsWhere = [&](const QString &where, const QList<QPair<QString, QVariant>> &binds) {
+        q.prepare(QStringLiteral("SELECT %1 AS who, m.album, COUNT(*), %2, MAX(m.year), MAX(m.added_at) FROM media m "
+                                 "WHERE m.kind = 'audio' %3 GROUP BY who, m.album").arg(who, art, where));
+        for (const auto &b : binds)
+            q.bindValue(b.first, b.second);
+        q.exec();
+        while (q.next()) {
+            const QString artist = q.value(0).toString(), album = q.value(1).toString();
+            group(QStringLiteral("album"), album, tr("Unknown album"), q.value(2).toInt(), q.value(3).toString(),
+                  QStringLiteral("music:album:") + artist + QLatin1Char('\t') + album,
+                  { { QStringLiteral("artist"), artist.isEmpty() ? tr("Unknown artist") : artist },
+                    { QStringLiteral("year"), q.value(4).toString() }, { QStringLiteral("addedAt"), q.value(5).toLongLong() } });
+        }
+    };
+
+    if (rest == QLatin1String("albums")) {
+        albumsWhere(QString(), {});
+    } else if (rest == QLatin1String("artists")) {
+        q.exec(QStringLiteral("SELECT %1 AS who, COUNT(*), COUNT(DISTINCT m.album), %2 FROM media m WHERE m.kind = 'audio' GROUP BY who")
+                   .arg(who, art));
+        while (q.next())
+            group(QStringLiteral("artist"), q.value(0).toString(), tr("Unknown artist"), q.value(1).toInt(), q.value(3).toString(),
+                  QStringLiteral("music:artist:") + q.value(0).toString(), { { QStringLiteral("albums"), q.value(2).toInt() } });
+    } else if (rest == QLatin1String("genres")) {
+        q.exec(QStringLiteral("SELECT m.genre, COUNT(*), %1 FROM media m WHERE m.kind = 'audio' GROUP BY m.genre").arg(art));
+        while (q.next())
+            group(QStringLiteral("genre"), q.value(0).toString(), tr("Unknown genre"), q.value(1).toInt(), q.value(2).toString(),
+                  QStringLiteral("music:genre:") + q.value(0).toString(), {});
+    } else if (rest == QLatin1String("songs")) {
+        songsWhere(QString(), {}, false);
+    } else if (rest.startsWith(QLatin1String("album:"))) {
+        const QString key = rest.mid(6);
+        songsWhere(QStringLiteral("AND %1 = :who AND m.album = :album").arg(who),
+                   { { QStringLiteral(":who"), key.section(QLatin1Char('\t'), 0, 0) }, { QStringLiteral(":album"), key.section(QLatin1Char('\t'), 1) } },
+                   true);
+    } else if (rest.startsWith(QLatin1String("artist:"))) {
+        const QString artist = rest.mid(7);
+        albumsWhere(QStringLiteral("AND %1 = :who").arg(who), { { QStringLiteral(":who"), artist } });
+        if (groups.size() < 2)
+            groups.clear();   // one album: just list its songs
+        songsWhere(QStringLiteral("AND %1 = :who").arg(who), { { QStringLiteral(":who"), artist } }, true);
+    } else if (rest.startsWith(QLatin1String("genre:"))) {
+        songsWhere(QStringLiteral("AND m.genre = :g"), { { QStringLiteral(":g"), rest.mid(6) } }, false);
+    }
+
+    std::sort(groups.begin(), groups.end(), [&sort](const QVariant &va, const QVariant &vb) {
+        const QVariantMap a = va.toMap(), b = vb.toMap();
+        if (sort == QLatin1String("added") && a.value(QStringLiteral("addedAt")) != b.value(QStringLiteral("addedAt")))
+            return a.value(QStringLiteral("addedAt")).toLongLong() > b.value(QStringLiteral("addedAt")).toLongLong();
+        return naturalLess(a.value(QStringLiteral("name")).toString(), b.value(QStringLiteral("name")).toString());
+    });
+    return groups + songs;
 }

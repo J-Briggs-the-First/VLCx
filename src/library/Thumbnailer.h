@@ -37,7 +37,7 @@ public:
 
 signals:
     // image: the JPEG written for video, the cover file for audio, "" when none.
-    // meta: durationMs, and for audio title / artist / album when tagged.
+    // meta: durationMs, and for audio title / artist / album / albumArtist / genre / track / year when tagged.
     void finished(const QString &path, const QString &image, const QVariantMap &meta);
 
 private:

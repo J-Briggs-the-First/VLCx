@@ -21,7 +21,7 @@ Item {
 
     function activate(index) {
         const it = items[index]
-        if (it.type === "folder") root.openFolder(it.path)
+        if (it.type !== "media") root.openFolder(it.location || it.path)   // folder, album, artist, genre
         else root.app.playItems(items, index)
     }
     function showMenu(item, index, target, x, y) {

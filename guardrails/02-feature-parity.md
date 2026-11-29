@@ -60,10 +60,12 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Open playlist files and URLs (.m3u/.m3u8/.pls/.xspf) | Any open route; entries replace the item in the queue, with their titles | §6 | done |
 | Saved playlists | Library → Playlists (create, rename, delete, add from anywhere, remove items) | §6 | done |
 | Media library | Library (Ctrl+L): Home, Videos, Music, Network, Playlists, Recent, Pins; thumbnails, progress, sort, views, search | §6 | done |
-| Music by album / artist / genre | Library → Music tabs (tags are already stored) | §6 | planned |
+| Music by album / artist / genre / song | Library → Music tabs: Albums (default), Artists, Songs, Genres, Folders; cover art; track order | §6 | done |
+| Now playing for audio | Big cover art, title, artist, album; radio “now playing” song | §6 | done |
 | Compact library beside the video | Click the show/folder name at the top | §6 | done |
 | Saved network streams (incl. M3U channel lists) | Library → Network | §6 | done |
-| Network discovery (UPnP, SMB, mDNS) | Library → Network | §6 | planned |
+| Network discovery (UPnP/DLNA, Avahi/mDNS, SAP) and browsing | Library → Network → On your network; address box for smb:// sftp:// nfs:// ftp:// | §6 | done (SMB playback needs the optional `vlc-plugin-samba`) |
+| Library follows changes on disk | Watches library folders, rescans after changes | §6 | done |
 | Bookmarks (Ctrl+B dialog) | Sidebar → Bookmarks; Ctrl+B adds one instantly | §8 | planned |
 | Chapters / titles | Sidebar → Bookmarks & chapters | §8 | planned |
 | Media information / codec info | Sidebar → Playback → Media information | §5 | done |

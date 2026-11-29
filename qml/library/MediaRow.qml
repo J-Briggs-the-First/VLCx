@@ -14,7 +14,7 @@ AbstractButton {
     property int thumbWidth: 96
     signal menuRequested(real x, real y)
 
-    readonly property bool isFolder: item.type === "folder"
+    readonly property bool isFolder: item.type !== "media"   // folders, albums, artists, genres
 
     implicitHeight: thumbWidth * 9 / 16 + 12
     hoverEnabled: true
@@ -55,10 +55,12 @@ AbstractButton {
                 color: Theme.textMuted
                 font.pixelSize: Theme.fontCaption
                 text: {
+                    if (root.item.type === "album") return root.item.artist
                     if (root.isFolder)
                         return root.item.count >= 0 ? qsTr("%n item(s)", "", root.item.count) : qsTr("Folder")
                     const parts = []
                     if (root.showWhen && root.item.lastPlayed > 0) parts.push(AppUtils.timeAgo(root.item.lastPlayed))
+                    if (root.item.track > 0) parts.push(qsTr("Track %1").arg(root.item.track))
                     if (root.item.artist) parts.push(root.item.artist)
                     if (root.item.watched) parts.push(qsTr("Watched"))
                     else if (root.item.positionMs > 0 && root.item.durationMs > 0)

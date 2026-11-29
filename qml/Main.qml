@@ -89,10 +89,11 @@ ApplicationWindow {
     }
     function closeLibrary() { libraryOpen = false }
     function toggleLibrary() { libraryOpen = !libraryOpen }
-    function mediaUrls(items) { return items.filter(i => i.type !== "folder").map(i => i.url) }
+    function isGroup(item) { return item.type !== "media" }   // folder, album, artist, genre
+    function groupUrls(item) { return library.mediaUrlsUnder(item.location || item.path) }
     // Play one item of a list and queue the rest of the list after it, so the next episode follows.
     function playItems(items, index, stayInPanel) {
-        const media = items.filter(i => i.type !== "folder")
+        const media = items.filter(i => i.type === "media")
         const start = media.indexOf(items[index])
         if (media.length === 0) return
         player.playList(media.map(i => i.url), Math.max(0, start))
@@ -105,21 +106,21 @@ ApplicationWindow {
         closeLibrary()
     }
     function queueItem(item, next) {
-        const urls = item.type === "folder" ? library.mediaUrlsUnder(item.path) : [item.url]
+        const urls = isGroup(item) ? groupUrls(item) : [item.url]
         if (urls.length === 0) return
         if (next) player.playNext(urls); else player.enqueue(urls)
         act(next ? qsTr("Playing next: %1").arg(item.name || AppUtils.fileName(urls[0]))
                  : qsTr("Added to the queue: %1").arg(item.name || qsTr("%n item(s)", "", urls.length)), "")
     }
     function addToPlaylist(id, item) {
-        const urls = item.type === "folder" ? library.mediaUrlsUnder(item.path) : [item.url]
+        const urls = isGroup(item) ? groupUrls(item) : [item.url]
         library.addToPlaylist(id, urls)
         act(qsTr("Added to the playlist"), "")
     }
     function newPlaylist(items) {
         let urls = []
         for (const it of items)
-            urls = urls.concat(it.type === "folder" ? library.mediaUrlsUnder(it.path) : [it.url])
+            urls = urls.concat(isGroup(it) ? groupUrls(it) : [it.url])
         newPlaylistDialog.urls = urls
         newPlaylistDialog.open()
     }
@@ -310,18 +311,11 @@ ApplicationWindow {
             onOpenRequested: fileDialog.open()
         }
 
-        // Audio-only media: no frames, so show what is playing (music view comes with the library, brief §6).
-        ColumnLayout {
-            anchors.centerIn: parent
-            visible: !win.libraryOpen && win.player.hasMedia && win.player.playing && !video.hasFrame
-            spacing: 12
-            Icon { Layout.alignment: Qt.AlignHCenter; name: "audio"; size: 48; color: Theme.accent }
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                text: win.player.title
-                color: Theme.text
-                font.pixelSize: Theme.fontHeader
-            }
+        // Audio (no picture): cover art, title, artist (brief §6).
+        NowPlaying {
+            anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: controlBar.top }
+            visible: !win.libraryOpen && win.player.hasMedia && !video.hasFrame && win.player.errorString.length === 0
+            player: win.player
         }
 
         // ---- Chrome -----------------------------------------------------------------------------
@@ -404,6 +398,8 @@ ApplicationWindow {
 
     // ---- Library and queue (brief §6) --------------------------------------------------------------
     Library { id: library; player: win.player }
+    NetworkBrowser { id: networkBrowser }
+    readonly property alias network: networkBrowser   // used by Library → Network
     QueueModel { id: queueModel; player: win.player }
     NewPlaylistDialog {
         id: newPlaylistDialog

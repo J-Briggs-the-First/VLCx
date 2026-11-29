@@ -14,7 +14,7 @@ AbstractButton {
     property bool current: false
     signal menuRequested(real x, real y)
 
-    readonly property bool isFolder: item.type === "folder"
+    readonly property bool isFolder: item.type !== "media"   // folders, albums, artists, genres
 
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
@@ -57,6 +57,7 @@ AbstractButton {
         Label {
             Layout.fillWidth: true
             text: root.isFolder ? root.item.name : (root.item.title || root.item.name)
+            font.weight: root.item.type === "album" ? Font.Medium : Font.Normal
             elide: Text.ElideRight
             color: root.current ? Theme.accent : (!root.isFolder && root.item.watched ? Theme.textMuted : Theme.textStrong)
             font.pixelSize: Theme.fontBody
@@ -68,10 +69,17 @@ AbstractButton {
             elide: Text.ElideRight
             color: Theme.textMuted
             font.pixelSize: Theme.fontCaption
-            text: root.isFolder
-                ? (root.item.count >= 0 ? qsTr("%n item(s)", "", root.item.count)
-                   + (root.item.watchedCount > 0 ? "  ·  " + qsTr("%1 watched").arg(root.item.watchedCount) : "") : "")
-                : (root.item.artist ? root.item.artist + (root.item.album ? " — " + root.item.album : "") : "")
+            text: {
+                const it = root.item
+                switch (it.type) {
+                case "album": return it.artist + (it.year ? "  ·  " + it.year : "")
+                case "artist": return qsTr("%n album(s)", "", it.albums) + "  ·  " + qsTr("%n song(s)", "", it.count)
+                case "genre": return qsTr("%n song(s)", "", it.count)
+                case "folder": return it.count >= 0 ? qsTr("%n item(s)", "", it.count)
+                               + (it.watchedCount > 0 ? "  ·  " + qsTr("%1 watched").arg(it.watchedCount) : "") : ""
+                default: return it.artist ? it.artist + (it.album ? " — " + it.album : "") : ""
+                }
+            }
         }
         Item { Layout.fillHeight: true }   // keep tiles top-aligned whatever their text
     }

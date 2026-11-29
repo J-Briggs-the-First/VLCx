@@ -24,7 +24,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.5.0: player, menus, media sidebar, queue and library (Linux).** It does:
+**v0.6.0: player, menus, media sidebar, queue, library, music and network (Linux).** It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -53,7 +53,13 @@ The redesign in brief:
   - **Watch progress:** saved as you play, with a “Continue from 12:34?” prompt.
   - **Compact folder panel:** click the show name at the top to see every episode beside the video.
 
-Music views by album and artist, and network discovery, come later (see the [roadmap](#roadmap)). Recording needs libVLC 4.
+- **Music and network** (phase 4b):
+  - **Music tabs:** Albums, Artists, Songs, Genres and Folders, with cover art from the files' tags.
+  - **Now playing:** a view with big cover art for audio.
+  - **On your network:** UPnP/DLNA media servers, Avahi-announced shares and SAP streams. Browse into them, or type an `smb://`, `sftp://`, `nfs://` or `ftp://` address.
+  - **Automatic rescans:** the library rescans by itself when files in its folders change.
+
+Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 
 ## Tech stack
 
@@ -117,7 +123,7 @@ This runs three tests:
   - preferred languages, A→B loop, sleep timer, equalizer, picture adjustments, deinterlacing and media information;
   - a subtitle-style engine restart that keeps position, tracks, delay and EQ;
   - preset capture and apply.
-- a library test that builds a media tree with ffmpeg. It covers scanning and rescans; browsing with natural order, breadcrumbs, filter and sort; folders outside the library; progress and resume through real playback; watched state; playlists, streams and pins; real thumbnails (a 320×240 JPEG) and music tags; and queue editing.
+- a library test that builds a media tree with ffmpeg. It covers scanning and rescans; browsing with natural order, breadcrumbs, filter and sort; folders outside the library; progress and resume through real playback; watched state; playlists, streams and pins; real thumbnails (a 320×240 JPEG) and music tags; Albums, Artists, Genres and Songs in track order; embedded cover art and now-playing tags; folder watching (files added and removed with no manual rescan); network browsing and discovery services; and queue editing.
 
   It is skipped if `ffmpeg` is missing.
 
@@ -186,8 +192,8 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 ## Repository layout
 
 ```
-src/engine/   libVLC adapters: VlcPlayer (playback, queue, events), VideoSurface (frames → Qt Quick),
-              MediaConverter (convert / stream)
+src/engine/   libVLC adapters: VlcPlayer (playback, queue, events, tags), VideoSurface (frames → Qt Quick),
+              MediaConverter (convert / stream), NetworkBrowser (discovery, browsing)
 src/          main.cpp, AppUtils (clipboard, capture devices, paths)
 src/presets/  PresetStore (presets.json, folder links)
 src/library/  Library (SQLite: folders, media, history, playlists, streams, pins), Thumbnailer (libVLC frame grabs)
@@ -209,7 +215,7 @@ assets/       Figma reference exports (CC BY 4.0), not shipped
 | 2 ✓ | Right-click menu, "⋯" menu, Open/Convert/Stream dialogs | §3, §7 |
 | 3 ✓ | Media sidebar (Playback, Video, Audio, Subtitles) and per-show presets | §5 |
 | 4 ✓ | Queue panel, library (SQLite), Home and continue watching | §6 |
-| 4b | Music by album / artist / genre, network discovery (UPnP, SMB), library file watching | §6 |
+| 4b ✓ | Music by album / artist / genre, network discovery (UPnP, SMB), library file watching | §6 |
 | 5 | Settings window (12 categories), hotkeys dialog, accent and theme | §9 |
 | 6 | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |
 | 7 | libVLC 4 GPU render path; Flatpak and AppImage; Windows and macOS | — |

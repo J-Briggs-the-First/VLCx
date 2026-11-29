@@ -14,15 +14,15 @@ VMenu {
     property int index: -1
     property int playlistId: -1     // set when the item is inside a playlist
 
-    readonly property bool isFolder: item.type === "folder"
-    readonly property var urls: isFolder ? [] : [item.url]
+    readonly property bool isFolder: item.type !== undefined && item.type !== "media"   // folder, album, artist, genre
+    readonly property string target: item.location || item.path || ""
 
     menuWidth: 250
 
     VMenuItem {
         text: root.isFolder ? qsTr("Play all") : qsTr("Play")
         iconName: "play"
-        onTriggered: root.isFolder ? root.app.playFolder(root.item.path) : root.app.playItems(root.items, root.index)
+        onTriggered: root.isFolder ? root.app.playFolder(root.target) : root.app.playItems(root.items, root.index)
     }
     VMenuItem {
         text: qsTr("Play next")
@@ -53,7 +53,7 @@ VMenu {
         onTriggered: root.library.setWatched(root.item.url, !root.item.watched)
     }
     VMenuItem {
-        visible: root.isFolder
+        visible: root.item.type === "folder"
         height: visible ? implicitHeight : 0
         readonly property bool pinned: { root.library.revision; return root.library.isPinned("folder", root.item.path || "") }
         text: pinned ? qsTr("Unpin from sidebar") : qsTr("Pin to sidebar")

@@ -16,9 +16,17 @@ Rectangle {
     property var forwardStack: []
     property string sort: "name"
     property string viewMode: "grid"
+    property string songViewMode: "list"   // song lists (album, songs, genre) read best as a list
+    readonly property bool songList: location === "music:songs" || location.startsWith("music:album:") || location.startsWith("music:genre:")
+    readonly property string effectiveView: songList ? songViewMode : viewMode
     property string filter: ""
 
-    readonly property bool isFolderView: location === "videos" || location === "music" || location.startsWith("/")
+    readonly property bool isFolderView: location === "videos" || location === "music" || location.startsWith("music:") || location.startsWith("/")
+    readonly property bool inMusic: library.sectionOf(location) === "music"
+    // Which music tab a location belongs to (brief §6: "songs, albums, artists and genres").
+    readonly property string musicTab: location === "music" || location.startsWith("music:album") ? "music:albums"
+        : location.startsWith("music:artist") ? "music:artists" : location.startsWith("music:genre") ? "music:genres"
+        : location === "music:songs" ? "music:songs" : "music:folders"
     readonly property bool isPlaylists: location === "playlists" || location.startsWith("playlist:")
     readonly property bool searching: filter.length > 0 && !isFolderView
     readonly property var items: {
@@ -241,9 +249,12 @@ Rectangle {
                 }
                 IconButton {
                     visible: root.isFolderView || root.location === "recent" || root.searching || root.location.startsWith("playlist:")
-                    iconName: root.viewMode === "grid" ? "list" : "grid"
-                    tip: root.viewMode === "grid" ? qsTr("List view") : qsTr("Grid view")
-                    onClicked: root.viewMode = root.viewMode === "grid" ? "list" : "grid"
+                    iconName: root.effectiveView === "grid" ? "list" : "grid"
+                    tip: root.effectiveView === "grid" ? qsTr("List view") : qsTr("Grid view")
+                    onClicked: {
+                        const next = root.effectiveView === "grid" ? "list" : "grid"
+                        if (root.songList) root.songViewMode = next; else root.viewMode = next
+                    }
                 }
                 VTextField {
                     id: searchField
@@ -261,10 +272,10 @@ Rectangle {
                     onClicked: moreMenu.popup(this, 0, height)
                     VMenu {
                         id: moreMenu
-                        VMenuItem { text: qsTr("Play all"); iconName: "play"; enabled: root.isFolderView && root.location.startsWith("/")
+                        VMenuItem { text: qsTr("Play all"); iconName: "play"; enabled: root.isFolderView && root.location !== "videos"
                                     onTriggered: root.app.playFolder(root.location) }
-                        VMenuItem { text: qsTr("Add all to queue"); iconName: "addQueue"; enabled: root.isFolderView && root.location.startsWith("/")
-                                    onTriggered: root.app.queueItem({ type: "folder", path: root.location }, false) }
+                        VMenuItem { text: qsTr("Add all to queue"); iconName: "addQueue"; enabled: root.isFolderView && root.location !== "videos"
+                                    onTriggered: root.app.queueItem({ type: "folder", path: root.location, location: root.location }, false) }
                         VMenuItem {
                             readonly property bool pinned: { root.library.revision; return root.library.isPinned("folder", root.location) }
                             enabled: root.location.startsWith("/")
@@ -293,6 +304,23 @@ Rectangle {
             }
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
 
+            // Music tabs
+            ChipGroup {
+                Layout.fillWidth: false
+                Layout.preferredWidth: 480
+                Layout.leftMargin: 20
+                Layout.topMargin: 12
+                visible: root.inMusic && !root.searching
+                columns: 5
+                model: [
+                    { value: "music:albums", label: qsTr("Albums") }, { value: "music:artists", label: qsTr("Artists") },
+                    { value: "music:songs", label: qsTr("Songs") }, { value: "music:genres", label: qsTr("Genres") },
+                    { value: "music:folders", label: qsTr("Folders") }
+                ]
+                current: root.musicTab
+                onPicked: (v) => root.go(v)
+            }
+
             Loader {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -311,7 +339,7 @@ Rectangle {
             library: root.library
             app: root.app
             menu: itemMenu
-            viewMode: root.viewMode
+            viewMode: root.effectiveView
             showWhen: root.location === "recent"
             currentUrl: root.app.player.currentUrl
             emptyText: root.searching ? qsTr("Nothing matches “%1”").arg(root.filter)
