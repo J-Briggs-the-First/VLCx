@@ -87,6 +87,23 @@ Version 0.11.0.
   - a removed track inside a playlist.
 - **`tools/ui-check.sh`** starts it. Section 15 of `ui-check.vxs` clicks through connect, choose and import, then confirms a likely match, plays the rebuilt playlist (4 songs, Spotify's order), likes a song and opens an album page. The check now runs 108 checks. Buttons that open a real browser aren't clicked.
 
+## Second round (same day, branch `feature/vlcx_spotify_integration`): real Spotify, 2026 API
+
+The phase-8 code was written against Spotify's older API, and its tests ran only against VLCx's stand-in server. Checked against Spotify's **February 2026 Web API changes** (enforced for every development-mode app since 9 March 2026), it would have failed on a real account:
+
+- **Playlist songs:** read from `GET /playlists/{id}/items` (max 50 a page) instead of the removed `/tracks`. The song is under `item`; `trackFromItem()` falls back to `track` only when it holds a song (it may now be a plain boolean). Episodes, removed songs and unknown shapes are skipped.
+- **Song counts** come from `items.total` (`tracks.total` before). Playlists that only show `-1` have no count.
+- **Followed playlists** (not owned, not collaborative) are marked `readable: false` with the reason, and greyed out in the dialog. Spotify answers 403 for them now.
+- **One refused playlist no longer stops the import.** Before, a 403 left the dialog stuck on "Importing". Failures are collected in `importProblems` and shown in the summary, and the rest import.
+- **Accounts not on the app's User Management list** get *"User not registered in the Developer Dashboard"*. VLCx now explains how to add them, and leaves no half-signed-in state.
+- Your Spotify **user ID is stored**, needed to tell your playlists from followed ones after a restart.
+- An **unanswered consent page** stops waiting after 5 minutes.
+- **`tools/fake-spotify.py`** now speaks the 2026 shapes and adds the hard cases: the old `/tracks` path answers 404; a followed playlist lists no count and refuses with 403; one 401 (expired token, refreshed); one 429 (`Retry-After`); `--unregistered`; a Spotify local file with no ID; a podcast episode; a removed song.
+- **Tests** cover `trackFromItem` in every shape, the 429 and 401 recovery, skipping the 403, the unregistered account, and local files. The UI check still passes 108 of 108.
+- **Docs:**
+  - **`docs/spotify.md`** (new): Spotify's 2026 rules and what they mean for VLCx, the 5-minute setup (Premium owner, redirect URI, Client ID, User Management), a **real-account test checklist**, and how it works;
+  - **`docs/roadmap.md`**: corrected limits, and a new section of ideas that would make VLCx better than VLC and Spotify together.
+
 ## Files
 
 `src/music/{TrackMatcher,SpotifyAccount}.{h,cpp}` (new), `src/library/LibraryMusic.cpp` (new), `src/library/Library.{h,cpp}`, `src/AppUtils.{h,cpp}`, `src/settings/AppSettings.cpp`, `qml/library/{MusicHeader,MusicPlaylistsPage,SpotifyPlaylistPage}.qml` (new), `qml/music/SpotifyDialog.qml` (new), `qml/library/LibraryView.qml`, `qml/library/MediaRow.qml`, `qml/settings/SettingsWindow.qml`, `qml/Main.qml`, `qml/Theme.qml`, `qml/Icons.qml`, `tools/fake-spotify.py` (new), `tools/ui-check.{sh,vxs}`, `tests/*`, `CMakeLists.txt`, `packaging/linux/org.vlcx.VLCx.metainfo.xml`, `docs/roadmap.md`, `README.md`, `INSTALL.md`, `preview/`, `guardrails/02`, `05`, `06`, `07`.

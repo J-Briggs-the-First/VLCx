@@ -14,6 +14,7 @@
 #include "settings/Hotkeys.h"
 
 #include <QTemporaryDir>
+#include <QJsonDocument>
 #include <QtEndian>
 
 #include <QSignalSpy>
@@ -495,6 +496,22 @@ private slots:
         QCOMPARE(SpotifyAccount::youTubeMusicSearchUrl("Queen", "Don't Stop Me Now").toString(QUrl::FullyDecoded),
                  QStringLiteral("https://music.youtube.com/search?q=Queen Don't Stop Me Now"));
         QCOMPARE(SpotifyAccount::storeSearchUrls("A", "B").size(), 4);
+
+        // Playlist entries in every shape Spotify has used: since February 2026 the song is under "item"
+        // and "track" is a leftover boolean; before, the song was under "track".
+        auto doc = [](const char *json) { return QJsonDocument::fromJson(json).object(); };
+        const char *songJson = R"({"type":"track","id":"x1","name":"Song","duration_ms":61000,"artists":[{"name":"A"},{"name":"B"}],
+                                   "album":{"name":"Al","images":[{"url":"big"},{"url":"mid"},{"url":"small"}]},"external_ids":{"isrc":"ISRC1"}})";
+        const QVariantMap now = SpotifyAccount::trackFromItem(doc(QByteArray(R"({"track":true,"item":)") + songJson + "}"));
+        QCOMPARE(now.value("id").toString(), QStringLiteral("x1"));
+        QCOMPARE(now.value("artist").toString(), QStringLiteral("A, B"));
+        QCOMPARE(now.value("durationMs").toLongLong(), 61000);
+        QCOMPARE(now.value("isrc").toString(), QStringLiteral("ISRC1"));
+        QCOMPARE(now.value("image").toString(), QStringLiteral("mid"));
+        QCOMPARE(SpotifyAccount::trackFromItem(doc(QByteArray(R"({"track":)") + songJson + "}")).value("title").toString(), QStringLiteral("Song"));
+        QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":true,"item":{"type":"episode","id":"e"}})")).isEmpty());
+        QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":null,"item":null})")).isEmpty());
+        QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":true})")).isEmpty());
     }
 
     void mediaFiles()

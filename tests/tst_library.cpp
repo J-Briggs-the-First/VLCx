@@ -558,9 +558,20 @@ private slots:
         account.connectAccount();
         QTRY_COMPARE_WITH_TIMEOUT(account.state(), QStringLiteral("connected"), 10000);
         QCOMPARE(account.userName(), QStringLiteral("Demo Listener"));
-        QTRY_COMPARE_WITH_TIMEOUT(account.playlists().size(), 3, 10000);   // Liked Songs + two (paged one by one)
+        QTRY_COMPARE_WITH_TIMEOUT(account.playlists().size(), 4, 10000);   // Liked Songs + three (paged one by one)
         QCOMPARE(account.playlists().first().toMap().value("id").toString(), QStringLiteral("liked"));
-        QCOMPARE(account.playlists().first().toMap().value("count").toInt(), 5);
+        QTRY_COMPARE_WITH_TIMEOUT(account.playlists().first().toMap().value("count").toInt(), 5, 5000);   // after one 429
+        auto playlist = [&](const QString &id) {
+            for (const QVariant &v : account.playlists())
+                if (v.toMap().value("id").toString() == id)
+                    return v.toMap();
+            return QVariantMap();
+        };
+        QCOMPARE(playlist("roadtrip").value("count").toInt(), 8);            // "items.total" (2026 shape)
+        QVERIFY(playlist("roadtrip").value("readable").toBool());
+        QVERIFY(!playlist("editorial").value("readable").toBool());          // followed, not owned
+        QCOMPARE(playlist("editorial").value("count").toInt(), -1);          // Spotify gives no count
+        QVERIFY(!playlist("editorial").value("why").toString().isEmpty());
 
         // The refresh token is kept, readable only by you; a new session is signed in from it.
         const QFileInfo token(m_dir.filePath("spotify.json"));
@@ -570,18 +581,42 @@ private slots:
         again.setTokenFile(token.filePath());
         QCOMPARE(again.state(), QStringLiteral("connected"));
 
-        // Import Liked Songs (paged two at a time) and a playlist with a removed track in it.
+        // Import Liked Songs (paged two at a time), a playlist (2026 "item" entries, with an episode, a
+        // Spotify local file and a removed song; its first page answers 401 once), and a followed playlist
+        // Spotify refuses: that one is reported, the others still come in.
         QSignalSpy finished(&account, &SpotifyAccount::importFinished);
-        account.importPlaylists({ "liked", "roadtrip" });
+        account.importPlaylists({ "liked", "editorial", "roadtrip" });
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 15000);
         QCOMPARE(finished.first().at(0).toInt(), 2);
-        QCOMPARE(finished.first().at(1).toInt(), 10);
+        QCOMPARE(finished.first().at(1).toInt(), 11);
+        QCOMPARE(account.importProblems().size(), 1);
+        QCOMPARE(account.importProblems().first().toMap().value("id").toString(), QStringLiteral("editorial"));
+        QVERIFY(account.importProblems().first().toMap().value("reason").toString().contains("403"));
         QCOMPARE(lib.spotifyPlaylists().size(), 2);
         QCOMPARE(lib.spotifyTracks("liked").size(), 5);
         const QVariantList road = lib.spotifyTracks("roadtrip");
-        QCOMPARE(road.size(), 5);
+        QCOMPARE(road.size(), 6);                                           // the episode and the removed song left out
         QCOMPARE(road.at(1).toMap().value("artist").toString(), QStringLiteral("The Seek Bars, The Cones"));
+        QCOMPARE(road.at(4).toMap().value("title").toString(), QStringLiteral("Garage Demo"));
+        QCOMPARE(road.at(4).toMap().value("id").toString(), QString());   // a Spotify local file: no id
         QCOMPARE(lib.spotifyPlaylist("roadtrip").value("name").toString(), QStringLiteral("Road Trip"));
+
+        // An account that isn't on the app's user list: told exactly what to do, and not left half signed in.
+        QProcess unregistered;
+        unregistered.start(QStringLiteral("python3"), { QStringLiteral(VLCX_SOURCE_DIR "/tools/fake-spotify.py"), QStringLiteral("0"),
+                                                        QStringLiteral("--unregistered") });
+        QVERIFY(unregistered.waitForReadyRead(10000));
+        const QString base2 = QStringLiteral("http://127.0.0.1:") + QString::fromLatin1(unregistered.readLine().trimmed().mid(6));
+        SpotifyAccount stranger;
+        stranger.setEndpoints(base2, base2 + "/v1");
+        stranger.setTokenFile(m_dir.filePath("spotify-stranger.json"));
+        stranger.setClientId("test-client");
+        stranger.connectAccount();
+        QTRY_VERIFY_WITH_TIMEOUT(stranger.error().contains("User Management"), 10000);
+        QCOMPARE(stranger.state(), QStringLiteral("disconnected"));
+        QVERIFY(!QFileInfo::exists(m_dir.filePath("spotify-stranger.json")));
+        unregistered.kill();
+        unregistered.waitForFinished();
 
         // Disconnect forgets the account, keeps the imports.
         account.disconnectAccount();

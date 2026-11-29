@@ -417,7 +417,7 @@ click 906 642
 wait 2500
 expect spotify.state === "connected"
 expect spotifyDialog.step === "choose"
-expect spotify.playlists.length === 3
+expect spotify.playlists.length === 4
 eval spotifyDialog.toggle("roadtrip", true)
 wait 300
 shot 44-spotify-choose
@@ -427,7 +427,7 @@ expect spotifyDialog.step === "music"
 click 906 642
 wait 3500
 expect spotifyDialog.step === "done"
-expect library.spotifyPlaylist("roadtrip").missing === 1
+expect library.spotifyPlaylist("roadtrip").missing === 2
 expect library.spotifyPlaylist("roadtrip").check === 1
 expect library.spotifyPlaylist("liked").found === 4
 shot 45-spotify-imported

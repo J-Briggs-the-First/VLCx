@@ -10,6 +10,12 @@
 // through it. The refresh token is kept in <app data>/spotify.json, readable only by you (0600);
 // Disconnect deletes it.
 //
+// Spotify Web API as of the February 2026 changes (enforced 9 March 2026 for all development-mode apps):
+// playlist songs come from GET /playlists/{id}/items (max 50 a page, the song under "item"); only
+// playlists you own or collaborate on can be read (others answer 403); the playlist's song count is
+// "items.total". A development-mode app needs its owner to have Premium, and each listener must be
+// added under User Management in the dashboard (up to 5 for new apps).
+//
 // Endpoints can be redirected for tests (VLCX_SPOTIFY_ACCOUNTS, VLCX_SPOTIFY_API, or setEndpoints);
 // with VLCX_SPOTIFY_AUTOLOGIN=1 the consent page is followed by VLCx itself instead of a browser
 // (tools/fake-spotify.py answers it at once).
@@ -44,9 +50,13 @@ class SpotifyAccount : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString status READ status NOTIFY busyChanged)        // what it's doing, in words
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
-    // Your playlists and Liked Songs: [{ id, name, owner, count, image, snapshot }]; Liked Songs is id "liked".
+    // Your playlists and Liked Songs: [{ id, name, owner, count, image, snapshot, readable, why }]; Liked Songs is
+    // id "liked". readable is false for playlists you follow but don't own or collaborate on (Spotify
+    // doesn't let apps read those since March 2026); why says so. count is -1 when Spotify doesn't say.
     Q_PROPERTY(QVariantList playlists READ playlists NOTIFY playlistsChanged)
     Q_PROPERTY(Library *library READ library WRITE setLibrary NOTIFY libraryChanged)
+    // After an import: playlists that couldn't be read, [{ id, name, reason }].
+    Q_PROPERTY(QVariantList importProblems READ importProblems NOTIFY importFinished)
 
 public:
     static constexpr quint16 kPort = 43827;
@@ -63,6 +73,7 @@ public:
     QString status() const { return m_status; }
     QString error() const { return m_error; }
     QVariantList playlists() const { return m_playlists; }
+    QVariantList importProblems() const { return m_importProblems; }
     Library *library() const { return m_library; }
     void setLibrary(Library *library);
 
@@ -84,6 +95,9 @@ public:
     void setEndpoints(const QString &accounts, const QString &api);   // tests
     void setTokenFile(const QString &path);                           // tests
 
+    // One entry of a playlist's "items" (or Liked Songs) → { id, title, artist, album, durationMs, isrc, image },
+    // or {} for episodes, removed songs and unknown shapes. Exposed for tests.
+    static QVariantMap trackFromItem(const QJsonObject &entry);
     // PKCE helpers, exposed for tests.
     static QString codeVerifier();
     static QString codeChallenge(const QString &verifier);
@@ -109,8 +123,11 @@ private:
     void loadToken();
     void fetchMe();
     // GET with the access token: refreshes once on 401, waits on 429 (Retry-After), follows `next` pages.
-    void apiGet(const QUrl &url, std::function<void(const QJsonObject &)> ok);
-    void getAllPages(const QUrl &first, QJsonArray *into, std::function<void()> done);
+    // `failed` (optional) gets the HTTP status and Spotify's message; without it the error is shown.
+    void apiGet(const QUrl &url, std::function<void(const QJsonObject &)> ok,
+                std::function<void(int, const QString &)> failed = {});
+    void getAllPages(const QUrl &first, QJsonArray *into, std::function<void()> done,
+                     std::function<void(int, const QString &)> failed = {});
     void importNext();
 
     QNetworkAccessManager *m_net = nullptr;
@@ -121,6 +138,8 @@ private:
     QString m_clientId;
     QString m_state = QStringLiteral("disconnected");
     QString m_userName;
+    QString m_userId;
+    QVariantList m_importProblems;
     QString m_status;
     QString m_error;
     QVariantList m_playlists;

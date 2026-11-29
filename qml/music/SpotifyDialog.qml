@@ -209,9 +209,13 @@ VDialog {
                 id: pick
                 required property var modelData
                 readonly property bool on: root.chosen[modelData.id] === true
+                readonly property bool readable: modelData.readable !== false
                 width: ListView.view.width - 12
-                height: 44
+                height: readable ? 44 : 58
                 hoverEnabled: true
+                enabled: readable
+                ToolTip.visible: hovered && !readable
+                ToolTip.text: modelData.why || ""
                 onClicked: root.toggle(modelData.id, !on)
                 background: Rectangle { radius: Theme.radiusSm; color: pick.on ? Theme.accentSoft : pick.hovered ? Theme.raised : "transparent" }
                 contentItem: RowLayout {
@@ -224,8 +228,23 @@ VDialog {
                         Icon { anchors.centerIn: parent; visible: pick.on; name: "check"; size: 14; color: Theme.base }
                     }
                     Icon { name: pick.modelData.id === "liked" ? "heartFilled" : "music"; size: 18; color: pick.modelData.id === "liked" ? Theme.accent : Theme.text }
-                    Label { Layout.fillWidth: true; text: pick.modelData.name; elide: Text.ElideRight; color: Theme.textStrong; font.pixelSize: Theme.fontBody }
-                    Label { text: qsTr("%n song(s)", "", pick.modelData.count); color: Theme.textMuted; font.pixelSize: Theme.fontCaption; Layout.rightMargin: 8 }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Label { Layout.fillWidth: true; text: pick.modelData.name; elide: Text.ElideRight; color: pick.readable ? Theme.textStrong : Theme.textMuted; font.pixelSize: Theme.fontBody }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: !pick.readable
+                            text: qsTr("Followed, not yours: Spotify doesn't let apps read it. Copy it into a playlist of your own in Spotify to import it.")
+                            elide: Text.ElideRight
+                            color: Theme.textMuted
+                            font.pixelSize: Theme.fontCaption
+                        }
+                    }
+                    Label {
+                        text: pick.modelData.count >= 0 ? qsTr("%n song(s)", "", pick.modelData.count) : ""
+                        color: Theme.textMuted; font.pixelSize: Theme.fontCaption; Layout.rightMargin: 8
+                    }
                 }
             }
         }
@@ -301,6 +320,17 @@ VDialog {
                 Label { text: qsTr("%1 found").arg(modelData.found); color: Theme.text; font.pixelSize: Theme.fontBody }
                 Label { visible: modelData.check > 0; text: qsTr("%1 to check").arg(modelData.check); color: Theme.warning; font.pixelSize: Theme.fontBody }
                 Label { visible: modelData.missing > 0; text: qsTr("%1 missing").arg(modelData.missing); color: Theme.danger; font.pixelSize: Theme.fontBody }
+            }
+        }
+        // Playlists Spotify wouldn't give (the others were still imported)
+        Repeater {
+            model: root.step === "done" ? root.spotify.importProblems : []
+            delegate: ColumnLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 1
+                Label { text: qsTr("%1: not imported").arg(modelData.name); color: Theme.danger; font.pixelSize: Theme.fontBody }
+                Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: modelData.reason; color: Theme.textMuted; font.pixelSize: Theme.fontCaption }
             }
         }
     }

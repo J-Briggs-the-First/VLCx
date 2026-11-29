@@ -106,7 +106,13 @@ These block Flathub, the Microsoft Store, Google Play and F-Droid, so they come 
 - Later: the system keyring via QtKeychain (`qtkeychain-qt6-dev`) when installed.
 
 **Limits:**
-- Spotify's development-mode apps serve up to 25 approved users, and since November 2024 they can't read Spotify-owned editorial playlists. That's fine for importing your own library.
+- **Spotify's February 2026 Web API changes** (enforced 9 March 2026):
+  - a development-mode app's owner needs Premium;
+  - new apps have up to 5 users, each added under User Management;
+  - playlist songs come from `/playlists/{id}/items`;
+  - **only playlists you own or collaborate on can be read** (followed ones answer 403).
+
+  VLCx handles all of this; see [`docs/spotify.md`](spotify.md). Bring-your-own Client ID keeps the 5-user cap per person, not per VLCx.
 - Spotify's own "local files" in playlists carry no ID; they're matched by name like the rest.
 
 **Done when:**
@@ -232,6 +238,34 @@ libVLC doesn't run in browsers in production. VLC.js, VideoLAN's WebAssembly por
 **Done when (1 and 2):** the site is live, and a phone on the same Wi-Fi can pair with and control VLCx in under 30 seconds.
 
 ---
+
+## Ideas: better than VLC and Spotify together
+
+These are candidates after phase 8, each to pass the new-feature gate (guardrails/06). ★ marks what neither VLC nor Spotify does today.
+
+**Music playback (libVLC strengths Spotify lacks):**
+- ★ **Synced lyrics** from `.lrc` files and embedded tags, shown karaoke-style. This reuses the subtitle timeline (`SubtitleCues`) and lets you drag lines into sync.
+- **Gapless playback and crossfade**: pre-roll the next song on a second libVLC player and fade between them, with album-aware "no crossfade inside an album".
+- **ReplayGain** (track or album mode, `--audio-replay-gain-mode`) next to "Even out loud and quiet parts". An **EQ per genre or playlist**, reusing presets.
+- **Lossless and hi-res** badges (FLAC/ALAC/WAV/DSD, bit depth and sample rate in Now playing), and output device per playlist (headphones or DAC).
+- **Visualisations** in Now playing (VLC's spectrum and projectM modules).
+- **Internet radio** directories (Icecast/SHOUTcast through VLC's discovery) and **podcasts** by RSS, with chapters, bookmarks and resume, which already work for long audio.
+- **Cast** music to Chromecast and UPnP renderers (libVLC renderer discovery).
+
+**Library intelligence (local, private):**
+- ★ **Smart playlists**: rules on genre, year, rating, play count, last played and recently added, kept up to date.
+- ★ **"Your year"** stats built from local history, never uploaded.
+- **Library health**: duplicates (the matcher finds them), missing covers or tags, and an optional opt-in MusicBrainz/AcoustID lookup to fix tags.
+- **Ratings and play counts**, with opt-in **scrobbling** to ListenBrainz or Last.fm.
+
+**Spotify, within its rules:**
+- ★ **Hybrid queue**: a rebuilt playlist plays your files through VLCx, and for each red gap **Spotify Connect** plays that one song on your Spotify app, then hands back. It needs Premium and the `user-modify-playback-state` scope. One playlist, no gaps, nothing downloaded.
+- **Two-way likes:** ♥ in VLCx likes it on Spotify too (`user-library-modify`, opt-in).
+- **Export:** push a VLCx playlist to Spotify as a new playlist (`playlist-modify-private`, opt-in), with local-only songs listed in the description.
+- **Auto-sync** on start when a playlist's `snapshot_id` changed, with a "what changed" note (added and removed songs).
+- **Artist pages:** Spotify's artist image when connected (opt-in), the files' tags otherwise.
+
+**Out of bounds:** downloading or ripping from Spotify, YouTube or any service (terms and copyright), and recommendation features built on endpoints Spotify removed in 2024.
 
 ## Later: brief §10 and §4 leftovers
 
