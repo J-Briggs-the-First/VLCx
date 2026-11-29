@@ -1,0 +1,132 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import VLCx
+
+// Bottom control row (guardrails/04-interaction-and-controls.md, "Player layout"; assets/Player.png):
+// [prev][PLAY][next] time [thick seek bar] length  [speaker][cone]  [audio][subs][settings][queue]
+Rectangle {
+    id: root
+
+    required property VlcPlayer player
+    readonly property bool hovered: hover.hovered || seek.dragging
+    readonly property bool popupOpen: tracks.opened
+    signal placeholderClicked(string feature)
+    signal addSubtitleRequested()
+
+    // Opens the track popup on "audio", "subtitles" or "video" (or closes it if already there).
+    function toggleTracks(tab) { tracks.toggle(tab) }
+    function closePopups() { tracks.close() }
+
+    implicitHeight: Theme.barHeight
+    color: Theme.surface
+
+    HoverHandler { id: hover }
+
+    // Swallow clicks so they don't reach the video's double-click/fullscreen handler.
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 10
+        anchors.rightMargin: 10
+        spacing: 6
+
+        IconButton {
+            iconName: "previous"
+            tip: qsTr("Previous") + "  ·  P"
+            enabled: root.player.hasMedia
+            onClicked: root.player.previous()
+        }
+        PlayButton {
+            playing: root.player.playing
+            enabled: root.player.hasMedia
+            onClicked: root.player.togglePause()
+        }
+        IconButton {
+            iconName: "next"
+            tip: qsTr("Next") + "  ·  N"
+            enabled: root.player.canNext
+            onClicked: root.player.next()
+        }
+
+        Label {
+            Layout.leftMargin: 10
+            text: root.player.formatTime(seek.dragging ? seek.shownPosition * root.player.length : root.player.time)
+            color: Theme.textMuted
+            font.pixelSize: Theme.fontCaption
+        }
+
+        SeekBar {
+            id: seek
+            Layout.fillWidth: true
+            Layout.leftMargin: 6
+            Layout.rightMargin: 6
+            position: root.player.position
+            length: root.player.length
+            timeFormatter: (ms) => root.player.formatTime(ms)
+            enabledSeek: root.player.hasMedia && root.player.length > 0
+            onSeekRequested: (p) => root.player.seek(p)
+        }
+
+        Label {
+            text: root.player.formatTime(root.player.hasMedia ? root.player.length : 0)
+            color: Theme.textMuted
+            font.pixelSize: Theme.fontCaption
+        }
+
+        IconButton {
+            Layout.leftMargin: 10
+            iconName: root.player.muted ? "speakerMuted" : "speaker"
+            tip: (root.player.muted ? qsTr("Unmute") : qsTr("Mute")) + "  ·  M"
+            onClicked: root.player.muted = !root.player.muted
+        }
+        ConeVolume {
+            volume: root.player.volume
+            maxVolume: root.player.maxVolume
+            muted: root.player.muted
+            onVolumeRequested: (v) => {
+                if (root.player.muted) root.player.muted = false
+                root.player.volume = v
+            }
+        }
+
+        Item { width: 10 }
+
+        IconButton {
+            iconName: "audio"
+            tip: qsTr("Audio tracks and output") + "  ·  B"
+            active: tracks.opened && tracks.tab === "audio"
+            onClicked: root.toggleTracks("audio")
+        }
+        IconButton {
+            iconName: "subtitles"
+            tip: qsTr("Subtitles") + "  ·  V"
+            active: tracks.opened && tracks.tab === "subtitles"
+            onClicked: root.toggleTracks("subtitles")
+        }
+
+        // Planned features (guardrails/02-feature-parity.md): visible now so the layout matches the design.
+        IconButton {
+            iconName: "settings"
+            tip: qsTr("Playback settings sidebar (coming soon)")
+            onClicked: root.placeholderClicked(qsTr("Settings sidebar"))
+        }
+        IconButton {
+            iconName: "queue"
+            tip: qsTr("Queue (coming soon)") + (root.player.queueCount > 0
+                 ? "  ·  " + (root.player.queueIndex + 1) + " / " + root.player.queueCount : "")
+            onClicked: root.placeholderClicked(qsTr("Queue"))
+        }
+    }
+
+    // Anchored above the right end of the bar. Its parent is the bar, so clicks on the bar's own
+    // buttons don't dismiss it (they toggle it instead); clicks on the video do.
+    TrackPopup {
+        id: tracks
+        player: root.player
+        x: root.width - width - 8
+        y: -height - 8
+        onAddSubtitleRequested: root.addSubtitleRequested()
+    }
+}

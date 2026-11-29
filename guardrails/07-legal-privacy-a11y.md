@@ -1,0 +1,38 @@
+# 07 — Legal, privacy and accessibility
+
+## Licences and attribution
+
+- **Design:** "VLC Redesign" by **Juxtopposed**, <https://www.figma.com/community/file/1691465999134370980>, licensed **CC BY 4.0**. Keep this credit in `README.md`, in the About dialog (when it exists) and in [`assets/README.md`](../assets/README.md). Say that VLCx *adapts* the design.
+- **libVLC** is LGPL-2.1-or-later and **Qt** is LGPL-3.0. Link both **dynamically**, ship their licence texts in packages, and let users replace the libraries. Do not static-link either into a closed binary.
+- VLCx's own licence still needs to be chosen by the project owner. Until a `LICENSE` file exists, treat the code as "all rights reserved, intended to be open source".
+- Never commit the Figma ZIP or third-party media. `.gitignore` covers `assets/*.zip` and `build/`.
+
+## Trademarks
+
+- "VLC" and the **VLC cone logo** are trademarks of **VideoLAN**. VLCx:
+  - must not use the official cone artwork as its app icon or splash. Use an original icon.
+  - says in the README and About: *"VLCx is an independent project and is not affiliated with or endorsed by VideoLAN."*
+  - may say "uses libVLC" or "powered by the VLC engine" to describe what it does.
+- If VLCx is distributed publicly, review the name with VideoLAN's trademark policy first.
+
+## Privacy
+
+- **No telemetry, analytics or crash upload.** Crash logs stay local (Settings → General → Diagnostics).
+- Online features (OpenSubtitles search, artwork lookup, update check) are **off until the user enables them**. Each explains what it sends.
+- Watch history, recents and progress can be turned off and cleared (Settings → Privacy).
+
+## Accessibility
+
+- Full keyboard operation with a visible focus ring (accent colour, 2 px).
+- Text contrast of at least **4.5:1** against its background (`text #B8B8B8` on `base #0E0E0E` is about 9.7:1). Check the Light theme and every accent.
+- Every icon-only button has `Accessible.name` and a tooltip with its shortcut.
+- Don't rely on colour alone. For example, watched progress also shows as a bar length.
+- Respect the system font scale. Layouts must survive 150 % text.
+- All strings go through `qsTr()` and are ready for translation.
+
+## Check before merge
+
+- [ ] No new network call without an opt-in setting.
+- [ ] Icon buttons have accessible names and tooltips.
+- [ ] No VideoLAN artwork was added.
+- [ ] Attribution is intact.

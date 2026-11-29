@@ -1,0 +1,33 @@
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+# Unit tests for pure helpers.
+qt_add_executable(tst_timeformat tst_timeformat.cpp)
+target_include_directories(tst_timeformat PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(tst_timeformat PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME timeformat COMMAND tst_timeformat)
+
+# Smoke test: start the real app offscreen, load every QML file, and fail on any QML warning.
+add_test(NAME qml_smoke COMMAND vlcx --quit-after 1500)
+set_tests_properties(qml_smoke PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+    TIMEOUT 30)
+
+# Integration test against the real libVLC (multi-track fixture generated with ffmpeg).
+set(VLCX_TESTED_SOURCES
+    ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayer.h ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayer.cpp
+    ${PROJECT_SOURCE_DIR}/src/engine/VideoSurface.h ${PROJECT_SOURCE_DIR}/src/engine/VideoSurface.cpp
+    ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.h ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.cpp
+    ${PROJECT_SOURCE_DIR}/src/AppUtils.h ${PROJECT_SOURCE_DIR}/src/AppUtils.cpp
+)
+find_package(Qt6 REQUIRED COMPONENTS Gui Network Quick)
+
+foreach(name vlcplayer units)
+    qt_add_executable(tst_${name} tst_${name}.cpp ${VLCX_TESTED_SOURCES})
+    target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
+    target_compile_definitions(tst_${name} PRIVATE VLCX_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(tst_${name} PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PkgConfig::LIBVLC)
+    add_test(NAME ${name} COMMAND tst_${name})
+endforeach()
+set_tests_properties(vlcplayer PROPERTIES TIMEOUT 180)
+set_tests_properties(units PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

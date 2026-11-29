@@ -1,0 +1,70 @@
+# 05 — Architecture and engineering
+
+## Stack (Linux first)
+
+| Layer | Choice | Why |
+|---|---|---|
+| UI | **Qt 6 QML / Qt Quick** (+ Controls, Dialogs) | GPU-composited, so controls can float over the video. Declarative, so the design system maps directly to it. Same family as VLC 4's own new UI, and it runs on X11 and Wayland. |
+| App logic | **C++20** | Talks to the libVLC C API with no FFI layer, and has first-class Qt integration. |
+| Engine | **libVLC 3.0.x** (Ubuntu `libvlc-dev` + `vlc-plugin-base` + `vlc-plugin-video-output`) | The real VLC engine, so VLCx plays exactly what VLC plays. |
+| Build | **CMake ≥ 3.22 + Ninja**, `qt_add_qml_module` | Standard Qt 6 tooling, and every dependency comes from distro packages. |
+| Tests | **QtTest + CTest** (offscreen platform) | Runs in CI without a display. |
+| Packaging (later) | Flatpak (primary), AppImage | Bundles libVLC 3 or 4 and Qt for distros other than Ubuntu. |
+
+## Layering rules
+
+1. **Only `src/engine/` may include `<vlc/vlc.h>`.** QML and other C++ code use the `VlcPlayer` and `VideoSurface` adapters, which expose Qt properties, signals and invokables. This keeps a libVLC 4 port (which has a different API and GPU output callbacks) in one folder.
+2. **libVLC events are cross-thread.** Callbacks run on VLC threads. Forward them with `QMetaObject::invokeMethod(…, Qt::QueuedConnection)` and never touch QObjects or QML directly from a VLC thread.
+3. **Video rendering (libVLC 3):** `libvlc_video_set_format_callbacks` with `RV32` decodes into a CPU buffer under a mutex, then into a `QSGImageNode` texture. This works the same on X11 and Wayland and lets QML draw over the video. Upgrade path: libVLC 4 `libvlc_video_set_output_callbacks` (zero-copy OpenGL/Vulkan) behind the same `VideoSurface` API.
+4. **No re-implementation** of decoding, demuxing, protocols, subtitle rendering, filters, the equaliser or discovery. If libVLC can do it, use libVLC.
+5. **QML is presentation only.** Business state (queue, presets, library DB) lives in C++ models, `QAbstractListModel` subclasses, which are exposed to QML.
+6. **Settings** go through one C++ `Settings` facade (QSettings, `~/.config/VLCx/`). libVLC options are passed when the instance is created or set through API calls. Never write to VLC's own `vlcrc`.
+7. **Persistence:** recent media is the only thing stored so far (QSettings `recent/media`, 15 entries, clearable). Planned: the library, watch progress, bookmarks and presets use SQLite through `QtSql`, with the schema versioned in `src/library/migrations/`.
+8. **Hardware decoding on libVLC 3.** Ubuntu's libVLC 3.0.20 decodes H.264/HEVC through ffmpeg's VAAPI path, even with `--avcodec-hw=none`. The copy-back converter (`vaapi/libvaapi_filters_plugin.so`) lives in **`vlc-plugin-video-output`**. Without that package, the frame-callback renderer fails with *"Failed to adapt decoder format to display"* and you get audio only. That package is therefore a hard runtime dependency.
+9. **Debug hooks.** `VLCX_VLC_ARGS` passes extra libVLC options (for example `--verbose=2`). `VLCX_MEDIA_OPTS` adds per-media options (for example `:avcodec-hw=none`). These are for diagnosis only, never for shipping defaults.
+10. **No vendored dependencies.** Ubuntu 24.04 packages are the baseline (Qt 6.4, libVLC 3.0.20). Do not use Qt features newer than 6.4 without a guard.
+
+## Code style
+
+- C++: `clang-format` (WebKit-based, 4 spaces, 120 columns). Use RAII wrappers for libVLC handles, and no raw `new` without an owning parent.
+- QML: one component per file. Use `required property` for inputs, and no JavaScript business logic beyond small view helpers.
+- User-visible strings: `qsTr()` / `tr()`.
+
+## Repository layout
+
+```
+src/engine/      libVLC adapters (VlcPlayer, VideoSurface, MediaConverter)
+src/             app entry, AppUtils (clipboard, devices, paths); future: library/, settings/, models/
+qml/             Main.qml, Theme.qml, controls/, menus/, dialogs/, (future) sidebar/, library/, settings/
+qml/Icons.qml    original icon path data (no image assets needed)
+tests/           QtTest suites (run by ctest)
+guardrails/      these rules
+docs/            redesign brief and design notes
+changelog/       dated change logs
+assets/          Figma reference exports (CC BY 4.0), not shipped
+```
+
+## Changelog
+
+- One file per **day and topic**: `changelog/YYYY_MM_DD-brief-description.md`, kebab-case, at most 5 words.
+- Before you create a file, **append to an existing file from the same day if the topic is similar**. Fewer, fuller files beat many tiny ones.
+- Each file uses this format:
+
+  ```markdown
+  # YYYY-MM-DD — Title
+
+  One-paragraph summary of what changed and why.
+
+  ## Added
+  ## Changed
+  ## Fixed            (only when relevant)
+  ## Notes            (decisions, follow-ups, known issues)
+  ## Files
+  ```
+
+## Check before merge
+
+- [ ] `cmake --build build && ctest --test-dir build` passes.
+- [ ] No `<vlc/vlc.h>` include outside `src/engine/`.
+- [ ] No QObject is touched from a libVLC callback thread.
+- [ ] A changelog entry is added or appended.

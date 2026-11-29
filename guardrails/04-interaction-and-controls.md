@@ -1,0 +1,103 @@
+# 04 — Interaction and controls
+
+## Player layout (brief §2, `assets/Player.png`)
+
+```
+┌ top bar ─────────────────────────────────────────────────────────────┐
+│ [cone] [⋯]          Show / folder title (click → library)  [PiP][⛶] │   auto-hide
+├──────────────────────────────────────────────────────────────────────┤
+│                                video                                 │
+├ bottom bar ──────────────────────────────────────────────────────────┤
+│ [⏮][ ▶ ][⏭] 00:02:10 [████████ thick seek ─────────] 00:25:40       │
+│                                  [cone vol] [audio][subs][⚙][queue] │   auto-hide
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- **Left:** previous, **play** (wider rounded rectangle), next.
+- **Middle:** current time, a **thick** seek bar, total length.
+- **Right:** cone volume, then audio, subtitles, settings, queue. Fullscreen stays reachable from the top-right and from F or a double-click.
+- Do not add an icon to the bar unless most users need it. Everything else goes in the right-click menu, the "⋯" menu or the sidebar ([`06`](06-new-features-gate.md)).
+
+## Show and hide
+
+- Both bars are visible while paused, while the pointer is over a bar, and for **2 s** after the mouse moves.
+- While playing with no movement, both hide. The cursor hides in fullscreen.
+- Moving the pointer into the top or bottom 15 % of the window shows that bar right away. In fullscreen the title is therefore reachable.
+- **Ctrl+\\** (Hide UI) keeps bars hidden until it is toggled again. The OSD still shows.
+
+## Hotkeys: VLC defaults are the contract
+
+VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -H` (or Tools → Preferences → Hotkeys) before changing anything.
+
+| Action | Key | Skeleton |
+|---|---|---|
+| Play / pause | Space | ✓ |
+| Stop | S | ✓ |
+| Previous / next item | P / N | ✓ |
+| Fullscreen / leave fullscreen | F / Esc (also double-click) | ✓ |
+| Very short jump ±3 s | Shift+← / Shift+→ | ✓ |
+| Short jump ±10 s | Alt+← / Alt+→ | ✓ |
+| Medium jump ±1 min | Ctrl+← / Ctrl+→ | ✓ |
+| Long jump ±5 min | Ctrl+Alt+← / Ctrl+Alt+→ | ✓ |
+| Volume up / down | Ctrl+↑ / Ctrl+↓, mouse wheel on video | ✓ |
+| Mute | M | ✓ |
+| Faster / slower / normal speed | `+` / `-` / `=` | ✓ |
+| Subtitle delay − / + (50 ms) | G / H | ✓ |
+| Audio delay − / + (50 ms) | J / K | ✓ |
+| Cycle audio / subtitle track | B / V (audio skips "Off") | ✓ |
+| Aspect ratio / crop | A / C | ✓ |
+| Zoom | Z | planned |
+| Next frame | E | planned |
+| Snapshot | Shift+S | ✓ |
+| Record | Shift+R | blocked (libVLC 4) |
+| Loop mode / random | L / R | ✓ |
+| Open file / folder / network / capture / clipboard | Ctrl+O / Ctrl+F / Ctrl+N / Ctrl+C / Ctrl+V | ✓ |
+| Convert / stream | Ctrl+R / Ctrl+S | ✓ |
+| Right-click menu from the keyboard | Menu key, Shift+F10 | ✓ |
+| Quit | Ctrl+Q | ✓ |
+
+**VLCx additions.** Each one is justified in the brief and must not shadow a VLC default:
+
+| Action | Key | Why |
+|---|---|---|
+| Short jump ±10 s | ← / → (no modifier, outside DVD menus) | Expected by modern-player users. It does not replace Alt+←/→. |
+| Hide UI | Ctrl+\\ | Brief §3 and `right-click menu.png` |
+| Quick bookmark | Ctrl+B | Brief §8. VLC opens the bookmarks dialog with Ctrl+B; VLCx adds a bookmark instead and the dialog moves to the sidebar. **This is the one intentional deviation.** |
+
+## Track popup (brief §3)
+
+- One popup with **Audio · Subtitles · Video** tabs, anchored above the right end of the bar. The audio button opens it on Audio, and the subtitle button opens it on Subtitles. Pressing the same button again closes it. Clicking the video or pressing Esc also closes it.
+- **Audio:** tracks, then output devices, then delay. **Subtitles:** tracks (including Off), *Add subtitle file…*, then delay. **Video:** tracks.
+- Track names show the language first, with libVLC's track label as secondary text.
+- The bars stay visible while the popup is open.
+
+## OSD (brief §8)
+
+Every hotkey action shows a short toast at the top of the video with the action **and the key that triggered it**, for example `Volume 80 %  ·  Ctrl+↑`. It disappears after 1.2 s.
+
+## Right-click menu (`assets/right-click menu.png`)
+
+Play · Stop · Previous · Next · Record · Hide UI · Playback ▸ · Video ▸ · Audio ▸ · Subtitle ▸ · More settings ▸ · Playlist ▸ · Open media ▸ · Quit. Each entry shows its shortcut on the right. Menu icons are two-tone: grey outline, accent fill.
+
+- **Playback:** speed list, faster, slower, normal, ±10 s.
+- **Video:** fullscreen, video track, aspect ratio, crop, fill window, snapshot.
+- **Audio:** track, output device, stereo mode, mute, volume.
+- **Subtitle:** track, add file, delay ±50 ms, reset.
+- **More settings:** track panel; keyboard shortcuts and settings (later phases).
+- **Playlist:** no loop, loop all, loop one, shuffle.
+- **Open media:** the same list as the "⋯" menu.
+
+## "⋯" menu (replaces the menu bar, brief §3)
+
+Open file · Open folder · Network stream · Capture device · Open from clipboard · Recent media ▸ · Convert / save · Stream to network · Keyboard shortcuts · Settings · About · Quit. It contains no playback options, because those would repeat the right-click menu.
+
+## Dialogs (brief §7)
+
+Each former tab of VLC's *Open Media* window is its own small dialog: network, capture, convert, stream. A dialog does one thing, with one primary button (accent). Esc or ✕ closes it, and a running conversion or stream keeps going after its dialog closes.
+
+## Check before merge
+
+- [ ] Every action you added can be done by keyboard alone.
+- [ ] No VLC default hotkey is rebound, except the documented Ctrl+B deviation.
+- [ ] The OSD names the shortcut for every new hotkey.
+- [ ] Bars still auto-hide during playback and never cover the video while hidden.

@@ -1,0 +1,330 @@
+// Integration test: drives the real libVLC through VlcPlayer with a generated multi-track file.
+// Needs ffmpeg to build the fixture; skipped when it is not installed.
+
+#include "engine/MediaConverter.h"
+#include "engine/VlcPlayer.h"
+
+#include <QDir>
+#include <QFile>
+#include <QSettings>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QtTest>
+
+namespace {
+
+QList<int> ids(const QVariantList &tracks)
+{
+    QList<int> out;
+    for (const QVariant &t : tracks)
+        out.append(t.toMap().value(QStringLiteral("id")).toInt());
+    return out;
+}
+
+void writeSrt(const QString &path, const QString &text)
+{
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write(QStringLiteral("1\n00:00:00,000 --> 00:00:30,000\n%1\n").arg(text).toUtf8());
+}
+
+} // namespace
+
+class TestVlcPlayer : public QObject {
+    Q_OBJECT
+
+private:
+    QTemporaryDir m_dir;
+    QString m_media;
+    QString m_short;   // ~1.5 s clip for end-of-media behaviour
+    QString m_ffmpeg;
+
+    bool ffmpeg(const QStringList &args)
+    {
+        QProcess p;
+        p.start(m_ffmpeg, QStringList { "-loglevel", "error", "-y" } + args);
+        return p.waitForFinished(60000) && p.exitCode() == 0;
+    }
+
+    // Returns "codec_type:codec_name" for each stream, via ffprobe.
+    QStringList probe(const QString &file)
+    {
+        QProcess p;
+        p.start(QStandardPaths::findExecutable("ffprobe"),
+                { "-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "csv=p=0", file });
+        p.waitForFinished(30000);
+        QStringList out;
+        for (const QString &line : QString::fromUtf8(p.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts)) {
+            const QStringList f = line.trimmed().split(',');
+            if (f.size() == 2)
+                out.append(f.at(0) + ':' + f.at(1));
+        }
+        return out;
+    }
+
+private slots:
+    void initTestCase()
+    {
+        // No windows or sound during tests.
+        qputenv("VLCX_VLC_ARGS", "--vout=dummy --aout=dummy");
+
+        // Keep recent-media history away from the user's real settings.
+        QCoreApplication::setOrganizationName(QStringLiteral("VLCx-tests"));
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_dir.path());
+
+        m_ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+        if (m_ffmpeg.isEmpty())
+            QSKIP("ffmpeg not found; cannot build the multi-track fixture");
+        QVERIFY(m_dir.isValid());
+
+        m_short = m_dir.filePath(QStringLiteral("short.mkv"));
+        QVERIFY(ffmpeg({ "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-f", "lavfi", "-i", "sine=frequency=330",
+                         "-t", "1.5", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", m_short }));
+
+        writeSrt(m_dir.filePath(QStringLiteral("en.srt")), QStringLiteral("Hello"));
+        writeSrt(m_dir.filePath(QStringLiteral("es.srt")), QStringLiteral("Hola"));
+        writeSrt(m_dir.filePath(QStringLiteral("extra.srt")), QStringLiteral("Bonjour"));
+        m_media = m_dir.filePath(QStringLiteral("multi.mkv"));
+
+        QProcess p;
+        p.setProgram(m_ffmpeg);
+        p.setArguments({
+            "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25",
+            "-f", "lavfi", "-i", "sine=frequency=440",
+            "-f", "lavfi", "-i", "sine=frequency=880",
+            "-i", m_dir.filePath("en.srt"),
+            "-i", m_dir.filePath("es.srt"),
+            "-t", "30",
+            "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3", "-map", "4",
+            "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-c:s", "srt",
+            "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=fre",
+            "-metadata:s:s:0", "language=eng", "-metadata:s:s:1", "language=spa",
+            m_media,
+        });
+        p.start();
+        QVERIFY(p.waitForFinished(60000));
+        QCOMPARE(p.exitCode(), 0);
+    }
+
+    void tracks()
+    {
+        VlcPlayer player;
+        QVERIFY(player.ready());
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+
+        // libVLC lists "Off" (-1) plus every track.
+        QTRY_COMPARE_WITH_TIMEOUT(player.audioTracks().size(), 3, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(player.subtitleTracks().size(), 3, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(player.videoTracks().size(), 2, 10000);
+        QCOMPARE(ids(player.subtitleTracks()).first(), -1);
+        QCOMPARE(player.trackName(player.subtitleTracks(), -1), QStringLiteral("Off"));
+
+        // Audio: one track is playing; B cycles between real tracks and never to "Off".
+        const QList<int> audioIds = ids(player.audioTracks());
+        QVERIFY(player.audioTrack() >= 0);
+        const int firstAudio = player.audioTrack();
+        const QString otherName = player.cycleAudioTrack();
+        QVERIFY(!otherName.isEmpty());
+        QVERIFY(player.audioTrack() >= 0);
+        QVERIFY(player.audioTrack() != firstAudio);
+        player.cycleAudioTrack();
+        QCOMPARE(player.audioTrack(), firstAudio);
+        QVERIFY(audioIds.contains(player.audioTrack()));
+
+        // Subtitles: select each embedded track explicitly, then V cycles through to "Off".
+        const QList<int> subIds = ids(player.subtitleTracks());
+        player.setSubtitleTrack(subIds.at(1));
+        QCOMPARE(player.subtitleTrack(), subIds.at(1));
+        player.setSubtitleTrack(subIds.at(2));
+        QCOMPARE(player.subtitleTrack(), subIds.at(2));
+        QCOMPARE(player.cycleSubtitleTrack(), QStringLiteral("Off"));
+        QCOMPARE(player.subtitleTrack(), -1);
+
+        // External subtitle file: added as a fourth subtitle entry and selected.
+        QVERIFY(player.addSubtitleFile(QUrl::fromLocalFile(m_dir.filePath("extra.srt"))));
+        QTRY_COMPARE_WITH_TIMEOUT(player.subtitleTracks().size(), 4, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.subtitleTrack() >= 0 && !subIds.contains(player.subtitleTrack()), 10000);
+
+        // Synchronisation, in ms.
+        player.setSubtitleDelay(250);
+        QCOMPARE(player.subtitleDelay(), 250);
+        player.setAudioDelay(-100);
+        QCOMPARE(player.audioDelay(), -100);
+
+        // A new item resets delays and track lists.
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QCOMPARE(player.subtitleDelay(), 0);
+        QCOMPARE(player.audioDelay(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(player.subtitleTracks().size(), 3, 10000);
+    }
+
+    void speedSteps()
+    {
+        VlcPlayer player;
+        QCOMPARE(player.rate(), 1.0);
+        QCOMPARE(player.faster(), 1.25);
+        QCOMPARE(player.slower(), 1.0);
+        QCOMPARE(player.slower(), 0.8);
+        player.setRate(9.0);                 // clamped
+        QCOMPARE(player.rate(), 4.0);
+        QCOMPARE(player.faster(), 4.0);      // already at the top
+    }
+
+    void loopAndShuffle()
+    {
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(m_short) });
+        QVERIFY(!player.canNext());
+        player.setShuffle(true);
+        QVERIFY(!player.canNext());          // nothing else to shuffle to
+
+        // Loop one: the item restarts by itself after it ends.
+        player.setLoopMode(QStringLiteral("one"));
+        QSignalSpy ended(&player, &VlcPlayer::endReached);
+        QTRY_VERIFY_WITH_TIMEOUT(ended.count() >= 1, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 5000);
+        QCOMPARE(player.queueIndex(), 0);
+
+        // Loop all: after the last item comes the first.
+        player.setShuffle(false);
+        player.setLoopMode(QStringLiteral("all"));
+        player.openUrls({ QUrl::fromLocalFile(m_short), QUrl::fromLocalFile(m_short) });
+        QVERIFY(player.canPrevious());
+        player.playIndex(1);
+        QVERIFY(player.canNext());
+        QTRY_COMPARE_WITH_TIMEOUT(player.queueIndex(), 0, 15000);
+        QCOMPARE(player.cycleLoopMode(), QStringLiteral("one"));
+        QCOMPARE(player.cycleLoopMode(), QStringLiteral("off"));
+        player.stop();
+    }
+
+    void openFolderNaturalOrder()
+    {
+        const QString folder = m_dir.filePath(QStringLiteral("Show/S01"));
+        QVERIFY(QDir().mkpath(folder));
+        for (const char *name : { "Episode 10.mkv", "Episode 2.mkv", "notes.txt", "cover.jpg" })
+            QVERIFY(QFile::copy(m_short, QDir(folder).filePath(QString::fromLatin1(name))));
+
+        VlcPlayer player;
+        QCOMPARE(player.openFolder(QUrl::fromLocalFile(m_dir.filePath(QStringLiteral("Show")))), 2);
+        QCOMPARE(player.queueCount(), 2);
+        QCOMPARE(player.title(), QStringLiteral("Episode 2.mkv"));
+        QCOMPARE(player.folderName(), QStringLiteral("S01"));
+        player.stop();
+    }
+
+    void playlistExpandsWithTitles()
+    {
+        const QString m3u = m_dir.filePath(QStringLiteral("channels.m3u"));
+        QFile f(m3u);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write(QStringLiteral("#EXTM3U\n#EXTINF:-1,First channel\n%1\n#EXTINF:-1,Second channel\n%1\n")
+                    .arg(QUrl::fromLocalFile(m_short).toString()).toUtf8());
+        f.close();
+
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(m3u) });
+        QTRY_COMPARE_WITH_TIMEOUT(player.queueCount(), 2, 15000);
+        QCOMPARE(player.title(), QStringLiteral("First channel"));
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        player.stop();
+    }
+
+    void recentMedia()
+    {
+        VlcPlayer player;
+        player.clearRecent();
+        QVERIFY(player.recentMedia().isEmpty());
+        player.openUrls({ QUrl::fromLocalFile(m_short) });
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        player.openUrls({ QUrl::fromLocalFile(m_short) });   // moves to the top, no duplicate
+        const QVariantList recent = player.recentMedia();
+        QCOMPARE(recent.size(), 2);
+        QCOMPARE(recent.first().toMap().value("name").toString(), QStringLiteral("short.mkv"));
+        player.stop();
+        VlcPlayer reloaded;                                    // persisted
+        QCOMPARE(reloaded.recentMedia().size(), 2);
+        reloaded.clearRecent();
+        QVERIFY(reloaded.recentMedia().isEmpty());
+    }
+
+    void convert_data()
+    {
+        QTest::addColumn<QString>("profile");
+        QTest::addColumn<QStringList>("expected");
+        QTest::newRow("mp4") << "mp4-h264" << QStringList { "h264:video", "aac:audio" };
+        QTest::newRow("mp3") << "mp3" << QStringList { "mp3:audio" };
+    }
+
+    void convert()
+    {
+        QFETCH(QString, profile);
+        QFETCH(QStringList, expected);
+        if (QStandardPaths::findExecutable("ffprobe").isEmpty())
+            QSKIP("ffprobe not found");
+
+        MediaConverter converter;
+        const QString out = m_dir.filePath("out with spaces." + converter.extensionFor(profile));
+        QSignalSpy finished(&converter, &MediaConverter::finished);
+        QVERIFY(converter.startConvert(QUrl::fromLocalFile(m_short), profile, QUrl::fromLocalFile(out)));
+        QVERIFY(converter.running());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 30000);
+        QCOMPARE(finished.first().first().toBool(), true);
+        QVERIFY(!converter.running());
+        QCOMPARE(converter.progress(), 1.0);
+        QStringList streams = probe(out);   // stream order inside the container may vary
+        streams.sort();
+        expected.sort();
+        QCOMPARE(streams, expected);
+    }
+
+    void streamServesHttp()
+    {
+        MediaConverter converter;
+        const int port = 18000 + int(QCoreApplication::applicationPid() % 1000);
+        QVERIFY(converter.startStream(QUrl::fromLocalFile(m_media), port, false, "localhost"));
+        QCOMPARE(converter.output(), QStringLiteral("http://localhost:%1/stream").arg(port));
+
+        // Read the first bytes of the stream like a client would.
+        QByteArray received;
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            QTcpSocket socket;
+            socket.connectToHost("127.0.0.1", quint16(port));
+            if (!socket.waitForConnected(500))
+                return false;
+            socket.write("GET /stream HTTP/1.0\r\n\r\n");
+            while (received.size() < 2048 && socket.waitForReadyRead(2000))
+                received += socket.readAll();
+            return received.size() >= 2048;
+        }(), 15000);
+        QVERIFY(received.startsWith("HTTP/1.0 200") || received.startsWith("HTTP/1.1 200"));
+        QVERIFY(received.contains('G'));   // MPEG-TS sync bytes (0x47) follow the headers
+        converter.stop();
+        QVERIFY(!converter.running());
+    }
+
+    void convertRejectsBadInput()
+    {
+        MediaConverter converter;
+        QVERIFY(!converter.startConvert(QUrl::fromLocalFile(m_short), "nope", QUrl::fromLocalFile(m_dir.filePath("x.mp4"))));
+        QVERIFY(!converter.startConvert(QUrl::fromLocalFile(m_short), "mp3", QUrl::fromLocalFile(m_short)));
+        QVERIFY(!converter.errorString().isEmpty());
+        QVERIFY(!converter.startStream(QUrl::fromLocalFile(m_short), 80, true, "localhost"));
+    }
+
+    void audioDevicesDoNotCrash()
+    {
+        VlcPlayer player;
+        player.refreshAudioDevices();      // the dummy output may list nothing; it must not crash
+        player.setAudioDevice(QString());  // "system default"
+        QCOMPARE(player.audioDevice(), QString());
+    }
+};
+
+QTEST_GUILESS_MAIN(TestVlcPlayer)
+#include "tst_vlcplayer.moc"

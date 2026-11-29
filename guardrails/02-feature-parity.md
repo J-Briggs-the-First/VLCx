@@ -1,0 +1,78 @@
+# 02 — Feature parity matrix
+
+This table tracks every VLC 3 user-facing feature and where it lives in VLCx. **Adding, moving or dropping a feature means editing this table in the same change.** Dropping a feature needs a written reason and an alternative route.
+
+Status values: `done`, `partial`, `planned`, `n/a` (with reason).
+"Brief" refers to sections of [`docs/redesign-brief.md`](../docs/redesign-brief.md).
+
+## Playback core
+
+| VLC feature | VLCx home | Brief | Status |
+|---|---|---|---|
+| Open file(s) from CLI or a drag-drop | Main window, drop anywhere | — | done |
+| Open file dialog (Ctrl+O) | "⋯" menu → Open file; Ctrl+O | §7 | done |
+| Open folder / network / capture / clipboard / recent | "⋯" and right-click → Open media; Ctrl+F/N/C/V | §7 | done |
+| Open disc (DVD, Blu-ray, audio CD) | "⋯" → Open media → Disc | §7 | planned |
+| Play/Pause, Stop, Prev/Next | Control bar (left), right-click menu, hotkeys | §2 | done |
+| Seek bar with time and length | Thick seek bar in the bottom row | §2 | done |
+| Jumps (3 s / 10 s / 1 min / 5 min) | Hotkeys | §2 | done |
+| Volume and mute | Cone volume, Ctrl+↑/↓, M | §2 | done |
+| Fullscreen | Top bar, right (as in `Player.png`), F, double-click | §2 | done |
+| Playback speed, faster/slower | Right-click → Playback → Speed; `+` `-` `=` (slider in Sidebar → Playback later) | §5 | done |
+| Frame by frame (E) | Hotkey, right-click → Playback | §3 | planned |
+| Loop / random | Right-click → Playlist; L / R (queue panel later) | §6 | done |
+| A→B loop | Sidebar → Playback | §5 | planned |
+| Reverse playback | Sidebar → Playback (new) | §5 | planned |
+| Sleep timer | Sidebar → Playback (new) | §5 | planned |
+| Snapshot (Shift+S) | Right-click → Video → Take snapshot; saved to Pictures/VLCx | §3 | done |
+| Record (Shift+R) | Right-click menu (shown, disabled) | §3 | blocked: libVLC 3 has no record API; arrives with libVLC 4 |
+| Resume where you left off | Prompt near the play controls | §6 | planned |
+
+## Tracks, subtitles, audio, video
+
+| VLC feature | VLCx home | Brief | Status |
+|---|---|---|---|
+| Subtitle track select / cycle (V) | Subtitle button → track popup; V | §3 | done |
+| Add subtitle file | Track popup → Add subtitle file… (folder/playlist scope and OpenSubtitles later) | §4 | partial (this file only) |
+| Subtitle delay, speed, duration | Track popup (delay ±50 ms) and G/H now; sliders in Sidebar → Subtitles later | §5 | partial (delay only) |
+| Subtitle font, size, colours, outline | Sidebar → Subtitles (relative or precise) | §5 | planned |
+| Default subtitle / audio language | Sidebar + presets | §5 | planned |
+| Audio track select / cycle (B) | Audio button → track popup; B | §3 | done |
+| Audio output device | Track popup → Audio → Output device | §3 | done |
+| Audio delay (J/K) | Track popup (±50 ms) and J/K now; Sidebar → Audio later | §5 | partial |
+| Stereo mode (stereo, reverse, left, right, Dolby) | Right-click → Audio → Stereo mode | §3 | done |
+| Equaliser, compressor, spatialiser | Sidebar → Audio (presets plus Advanced) | §5 | planned |
+| Video track select | Track popup → Video tab | §3 | done |
+| Video filters (adjust, crop, rotate, deinterlace…) | Sidebar → Video, with previews | §5 | planned |
+| Aspect ratio (A), crop (C), fill window | Right-click → Video; A / C | §3 | done |
+| Zoom levels (Z) | Sidebar → Video | §5 | planned |
+
+## Navigation and library
+
+| VLC feature | VLCx home | Brief | Status |
+|---|---|---|---|
+| Playlist (play queue) | Queue panel (bar, right) | §6 | partial (in-memory queue, N/P) |
+| Open playlist files and URLs (.m3u/.m3u8/.pls/.xspf) | Any open route; entries replace the item in the queue, with their titles | §6 | done |
+| Saved playlists | Library → Playlists | §6 | planned |
+| Media library | Library: Home, Videos, Music, Network, Playlists, Recent, Pins | §6 | planned |
+| Network streams / discovery (UPnP, SMB…) | Library → Network | §6 | planned |
+| Bookmarks (Ctrl+B dialog) | Sidebar → Bookmarks; Ctrl+B adds one instantly | §8 | planned |
+| Chapters / titles | Sidebar → Bookmarks & chapters | §8 | planned |
+| Media information / codec info | Sidebar → Playback → Metadata | §5 | planned |
+
+## System
+
+| VLC feature | VLCx home | Brief | Status |
+|---|---|---|---|
+| Preferences (simple + all) | Settings window: 12 categories, basics then Advanced | §9 | planned |
+| Hotkeys editor | Own dialog, "⋯" → Keyboard shortcuts | §9 | planned |
+| Convert / Save | "⋯" → Convert / save (own dialog, 5 profiles); Ctrl+R | §7 | done |
+| Stream | "⋯" → Stream to network (HTTP, MPEG-TS); Ctrl+S | §7 | done |
+| Cast to Chromecast / renderers | "⋯" → Stream → device list | §7 | planned |
+| Extensions, add-ons, skins | Settings → Extensions | §9 | planned |
+| Interface customisation | Drag-and-drop layout editor, profiles | §10 | planned |
+| Messages / log | Settings → General → Diagnostics | §9 | planned |
+| Minimal view / hide UI | Ctrl+\\ (VLCx), right-click → Hide UI | §3 | done |
+| Recent media | "⋯" → Recent media (15, stored locally, clearable) | §6 | done |
+| Menu bar (Media, Playback, Audio, Video, Subtitle, Tools, View, Help) | Replaced by "⋯" + right-click menu (brief §3) | §3 | done |
+| OSD messages | Toast that shows the action and its shortcut | §8 | done |

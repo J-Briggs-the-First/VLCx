@@ -1,0 +1,210 @@
+# VLCx
+
+**A modern interface for the VLC engine: everything VLC can do, easy to find.**
+
+VLCx is a new desktop front-end built on **libVLC**, the playback engine inside VLC media player. Because it uses VLC's own engine, it plays exactly what VLC plays. The difference is the interface: VLCx replaces VLC's dense menus and cockpit-style preferences with a quiet, modern UI that keeps VLC's personality (the orange accent, rectangular controls, and the play button on the left).
+
+> VLCx is an independent project. It is **not affiliated with or endorsed by VideoLAN**. "VLC" and the cone logo are VideoLAN trademarks.
+
+## Where the idea comes from
+
+The design follows **Juxtopposed's** video [*"I Redesigned VLC After 25 Years"*](https://www.youtube.com/watch?v=ERFeOgqk324) and her Figma file [**VLC Redesign**](https://www.figma.com/community/file/1691465999134370980), which is licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). VLCx adapts that design. The Figma exports in [`assets/`](assets) are the visual reference, and [`docs/redesign-brief.md`](docs/redesign-brief.md) summarises every point the video makes.
+
+The redesign in brief:
+
+- **A quiet player:** one thin row at the bottom with a **thick seek bar** and a **cone-shaped volume** control. Bars hide while you watch and come back when you move the pointer near them, including in fullscreen.
+- **Tracks one click away:** subtitle and audio buttons (with output device) on the right.
+- **A sidebar instead of "Adjustments and Effects":** Playback, Video, Audio and Subtitles tabs with sliders, **per-show presets**, default track languages and a **subtitle timeline** for syncing.
+- **Queue vs playlists**, and a real **library**: Home with continue watching, Videos, Music, Network, Playlists, Recent and Pins, all reachable without leaving the video.
+- **Settings with words, not codes:** 12 categories, basics first and Advanced below, an ⓘ on every setting, an accent colour and Dark/Light/System themes.
+
+### Relation to other attempts
+
+[Hakone](https://github.com/hakone-org/hakone) implements the same design as a **fork of VLC 4**: it rewrites VLC's own Qt module and builds all of VLC with Meson. VLCx takes the other route: it is a **standalone app that links the libVLC your distro already ships**. The codebase stays small, the build uses distro packages only, and it is tracked by the [feature-parity matrix](guardrails/02-feature-parity.md) rather than by merging upstream.
+
+## Status
+
+**v0.3.0: player with track popups, menus and media dialogs (Linux).** It does:
+
+- Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
+- Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
+- Fullscreen, auto-hiding top and bottom bars, and Hide UI (Ctrl+\\).
+- An on-screen message that names the shortcut you pressed.
+- The redesigned control bar from `assets/Player.png`.
+- **Track popup** (phase 1): audio, subtitle and video tracks; audio output device; *Add subtitle file…*; subtitle and audio delay. The bar's audio and subtitle buttons open it, and B, V, G/H and J/K work as in VLC.
+
+- **Menus** (phase 2):
+  - a right-click menu matching `right-click menu.png`, with speed, loop and shuffle, aspect ratio, crop and fill, stereo mode, snapshots, and track and device lists;
+  - a single "⋯" menu that replaces VLC's menu bar.
+- **Open media** as separate small dialogs: file, folder (queued in natural order), network stream, capture device, clipboard, recent media. Playlist links (M3U and similar) expand into the queue with their channel names.
+- **Convert / save** (MP4 H.264, MKV H.265, MP3, FLAC, Ogg Vorbis) and **Stream to network** (HTTP). Both run in the background, on their own libVLC instance.
+
+The settings and queue buttons are placeholders for the next phases (see the [roadmap](#roadmap)). Recording needs libVLC 4.
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| UI | Qt 6 Qt Quick / QML (Controls, Dialogs, Shapes) |
+| Logic | C++20 |
+| Engine | libVLC 3.0 (distro package). libVLC 4 is planned. |
+| Build | CMake ≥ 3.22 + Ninja |
+| Tests | QtTest + CTest (offscreen) |
+
+**Why this stack?**
+
+- **QML** lets controls float over the video with GPU composition on both X11 and Wayland. It maps one-to-one onto the Figma design tokens, and it is the same technology VLC 4's own new interface uses.
+- **C++** calls libVLC's C API directly, with no bindings layer.
+- **libVLC** guarantees the same formats, protocols and filters as VLC.
+- Everything comes from **Ubuntu 24.04 packages**, so there is nothing to vendor or build from source.
+
+Video frames are decoded by libVLC into a buffer and drawn as a texture in the Qt Quick scene ([`src/engine/VideoSurface.cpp`](src/engine/VideoSurface.cpp)). With libVLC 4, this becomes a zero-copy GPU path behind the same QML API.
+
+## Build and run (Linux)
+
+Tested on **Ubuntu 24.04** (Qt 6.4.2, libVLC 3.0.20) on X11.
+
+### 1. Install dependencies
+
+```bash
+sudo apt-get install -y build-essential cmake ninja-build pkg-config ffmpeg qt6-base-dev qt6-declarative-dev qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtquick-dialogs qml6-module-qtquick-shapes libvlc-dev vlc-plugin-base vlc-plugin-video-output
+```
+
+`vlc-plugin-video-output` is required, not optional. Without it, hardware-decoded video can't reach VLCx and you get audio only (see [troubleshooting](#troubleshooting)). A Snap or Flatpak install of VLC does **not** provide these system libraries.
+
+### 2. Build
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+```
+
+```bash
+cmake --build build
+```
+
+### 3. Test
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+This runs three tests:
+
+- a unit test for time formatting;
+- a smoke test that starts the app offscreen and fails on any QML warning;
+- unit tests for picture geometry (aspect, crop, fill, anamorphic video), link detection and conversion settings;
+- an integration test that drives the real libVLC through generated clips. It covers:
+  - tracks, external subtitles and delays;
+  - speed steps, loop and shuffle;
+  - folder open and M3U expansion;
+  - recent media;
+  - real MP4 and MP3 conversions, checked with `ffprobe`;
+  - a live HTTP stream, read back over a socket.
+
+  It is skipped if `ffmpeg` is missing.
+
+### 4. Run
+
+```bash
+./build/vlcx path/to/video.mkv
+```
+
+You can pass several files to queue them, or run `./build/vlcx` alone and drop files on the window. To install it to `~/.local/bin`: `cmake --install build --prefix ~/.local`.
+
+To make a test clip (needs `ffmpeg`):
+
+```bash
+ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 20 -c:v libx264 -pix_fmt yuv420p -c:a aac build/test.mp4
+```
+
+### Keyboard
+
+VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#hotkeys-vlc-defaults-are-the-contract)):
+
+| Key | Action |
+|---|---|
+| Space | Play / pause |
+| S | Stop |
+| N / P | Next / previous |
+| F, double-click | Fullscreen (Esc to leave) |
+| ← / → | Jump 10 s |
+| Shift / Alt / Ctrl / Ctrl+Alt + ← → | Jump 3 s / 10 s / 1 min / 5 min |
+| Ctrl+↑ / Ctrl+↓, mouse wheel | Volume |
+| M | Mute |
+| B / V | Next audio / subtitle track |
+| G / H | Subtitle delay −/+ 50 ms |
+| J / K | Audio delay −/+ 50 ms |
+| + / - / = | Faster / slower / normal speed |
+| A / C | Next aspect ratio / crop |
+| Shift+S | Snapshot (saved to Pictures/VLCx) |
+| L / R | Loop mode / shuffle |
+| Menu key, Shift+F10, right-click | Right-click menu |
+| Ctrl+\\ | Hide or show the interface |
+| Ctrl+O / Ctrl+F | Open files / folder |
+| Ctrl+N / Ctrl+C / Ctrl+V | Network stream / capture device / open from clipboard |
+| Ctrl+R / Ctrl+S | Convert / stream |
+| Ctrl+Q | Quit |
+
+### Developer options
+
+| Option | Purpose |
+|---|---|
+| `--grab shot.png --grab-after 3000` | Save a screenshot of the window, then quit. With `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software` this works without a display. |
+| `--paused` | Pause as soon as playback starts. |
+| `--panel <name>` | Open a surface after start, for screenshots: `audio`, `subtitles`, `video` (track popup), `context`, `more` (menus), `network`, `capture`, `convert`, `stream`, `about` (dialogs), or `snapshot`. |
+| `--quit-after <ms>` | Quit after a delay. The exit code is 1 if QML logged warnings. |
+| `VLCX_VLC_ARGS="--verbose=2"` | Extra libVLC options, for debugging. |
+| `VLCX_MEDIA_OPTS=":option=value"` | Extra per-media libVLC options. |
+
+### Troubleshooting
+
+- **Audio but no picture; the log says "Failed to adapt decoder format to display":** install `vlc-plugin-video-output`. Ubuntu's libVLC decodes through VAAPI, and the converter that copies frames back to RAM is in that package.
+- **"The VLC engine (libVLC) could not start":** install `vlc-plugin-base`. If plugins were installed by hand, run `sudo /usr/lib/x86_64-linux-gnu/vlc/vlc-cache-gen /usr/lib/x86_64-linux-gnu/vlc/plugins`.
+- **Wayland:** this should work (the renderer does not depend on the windowing system) but has not been tested yet. To compare, force X11 with `QT_QPA_PLATFORM=xcb`.
+
+## Repository layout
+
+```
+src/engine/   libVLC adapters: VlcPlayer (playback, queue, events), VideoSurface (frames → Qt Quick),
+              MediaConverter (convert / stream)
+src/          main.cpp, AppUtils (clipboard, capture devices, paths)
+src/util/     small pure helpers (unit-tested)
+qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/
+tests/        QtTest suites run by ctest
+guardrails/   the rules every change must follow
+docs/         redesign brief and design notes
+changelog/    dated change logs
+assets/       Figma reference exports (CC BY 4.0), not shipped
+```
+
+## Roadmap
+
+| Phase | Scope | Brief |
+|---|---|---|
+| 1 ✓ | Subtitle and audio track popups, audio output device | §3 |
+| 2 ✓ | Right-click menu, "⋯" menu, Open/Convert/Stream dialogs | §3, §7 |
+| 3 | Media sidebar (Playback, Video, Audio, Subtitles) and per-show presets | §5 |
+| 4 | Queue panel, library (SQLite), Home and continue watching | §6 |
+| 5 | Settings window (12 categories), hotkeys dialog, accent and theme | §9 |
+| 6 | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |
+| 7 | libVLC 4 GPU render path; Flatpak and AppImage; Windows and macOS | — |
+
+## Contributing
+
+1. Read the [guardrails](guardrails/). They keep VLCx modern *and* still VLC:
+   [principles](guardrails/01-product-principles.md) ·
+   [feature parity](guardrails/02-feature-parity.md) ·
+   [design system](guardrails/03-design-system.md) ·
+   [interaction](guardrails/04-interaction-and-controls.md) ·
+   [architecture](guardrails/05-architecture.md) ·
+   [new-feature gate](guardrails/06-new-features-gate.md) ·
+   [legal, privacy, a11y](guardrails/07-legal-privacy-a11y.md)
+2. Run the tests before you send a change.
+3. Record the change in [`changelog/`](changelog/), using `YYYY_MM_DD-brief-description.md`. Append to that day's file when the topic is similar ([rules](guardrails/05-architecture.md#changelog)).
+
+## Credits and licence
+
+- Design: "VLC Redesign" by **Juxtopposed**, CC BY 4.0, adapted.
+- Engine: [libVLC](https://www.videolan.org/vlc/libvlc.html) by VideoLAN (LGPL-2.1-or-later), dynamically linked.
+- UI toolkit: [Qt 6](https://www.qt.io/) (LGPL-3.0).
+- VLCx's own licence has **not been chosen yet** (see [guardrails/07](guardrails/07-legal-privacy-a11y.md)).
