@@ -34,6 +34,10 @@ class Library : public QObject {
     Q_PROPERTY(bool empty READ empty NOTIFY revisionChanged)              // no folders added yet
     // Rescans by itself when files appear, change or disappear in the library folders.
     Q_PROPERTY(bool watching READ watching NOTIFY watchingChanged)
+    // Settings (phase 5): Privacy → remember history; Library → thumbnails, watch folders.
+    Q_PROPERTY(bool historyEnabled READ historyEnabled WRITE setHistoryEnabled NOTIFY optionsChanged)
+    Q_PROPERTY(bool thumbnailsEnabled READ thumbnailsEnabled WRITE setThumbnailsEnabled NOTIFY optionsChanged)
+    Q_PROPERTY(bool watchEnabled READ watchEnabled WRITE setWatchEnabled NOTIFY optionsChanged)
 
 public:
     explicit Library(QObject *parent = nullptr);
@@ -50,6 +54,14 @@ public:
     int revision() const { return m_revision; }
     bool empty() const;
     bool watching() const { return !m_watcher.directories().isEmpty(); }
+    bool historyEnabled() const { return m_historyEnabled; }
+    void setHistoryEnabled(bool on);
+    bool thumbnailsEnabled() const { return m_thumbnailsEnabled; }
+    void setThumbnailsEnabled(bool on);
+    bool watchEnabled() const { return m_watchEnabled; }
+    void setWatchEnabled(bool on);
+    // Deletes the cached thumbnails (they are made again when needed). Returns how many files.
+    Q_INVOKABLE int clearThumbnails();
     // Debounce for change bursts (copying a season); tests shorten it.
     void setRescanDelay(int ms) { m_rescanDelay.setInterval(ms); }
 
@@ -115,6 +127,7 @@ signals:
     void scanningChanged();
     void scanFinished(int added, int removed);
     void watchingChanged();
+    void optionsChanged();
     void thumbnailReady(const QString &path, const QString &image);
 
 private:
@@ -149,6 +162,10 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_rescanDelay;
     bool m_rescanPending = false;      // a change arrived during a scan
+    bool m_historyEnabled = true;
+    bool m_thumbnailsEnabled = true;
+    bool m_watchEnabled = true;
+    QStringList m_lastWatchFolders;    // re-applied when watching is switched back on
 
     // Item currently tracked for progress
     QUrl m_trackedUrl;

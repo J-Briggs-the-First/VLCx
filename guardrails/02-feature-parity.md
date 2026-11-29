@@ -74,14 +74,14 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 
 | VLC feature | VLCx home | Brief | Status |
 |---|---|---|---|
-| Preferences (simple + all) | Settings window: 12 categories, basics then Advanced | §9 | planned |
-| Hotkeys editor | Own dialog, "⋯" → Keyboard shortcuts | §9 | planned |
+| Preferences (simple + all) | Settings window (Ctrl+P): 13 categories, basics then Advanced, search | §9 | done (0.7.0) |
+| Hotkeys editor | Own dialog (F1), "⋯" → Keyboard shortcuts, Settings → Controls | §9 | done (0.7.0) |
 | Convert / Save | "⋯" → Convert / save (own dialog, 5 profiles); Ctrl+R | §7 | done |
 | Stream | "⋯" → Stream to network (HTTP, MPEG-TS); Ctrl+S | §7 | done |
 | Cast to Chromecast / renderers | "⋯" → Stream → device list | §7 | planned |
-| Extensions, add-ons, skins | Settings → Extensions | §9 | planned |
+| Extensions, add-ons, skins | Settings → Extensions (lists the VLC modules; add-ons and Lua extensions planned) | §9 | in-progress |
 | Interface customisation | Drag-and-drop layout editor, profiles | §10 | planned |
-| Messages / log | Settings → General → Diagnostics | §9 | planned |
+| Messages / log | Settings → General → Diagnostics (log file, level of detail) | §9 | done (0.7.0) |
 | Minimal view / hide UI | Ctrl+\\ (VLCx), right-click → Hide UI | §3 | done |
 | Recent media | "⋯" → Recent media (15, stored locally, clearable) | §6 | done |
 | Menu bar (Media, Playback, Audio, Video, Subtitle, Tools, View, Help) | Replaced by "⋯" + right-click menu (brief §3) | §3 | done |

@@ -38,7 +38,7 @@ Rectangle {
 
         IconButton {
             iconName: "previous"
-            tip: qsTr("Previous") + "  ·  P"
+            tip: qsTr("Previous") + "  ·  " + Hotkeys.labels.prev
             enabled: root.player.hasMedia
             onClicked: root.player.previous()
         }
@@ -49,7 +49,7 @@ Rectangle {
         }
         IconButton {
             iconName: "next"
-            tip: qsTr("Next") + "  ·  N"
+            tip: qsTr("Next") + "  ·  " + Hotkeys.labels.next
             enabled: root.player.canNext
             onClicked: root.player.next()
         }
@@ -82,7 +82,7 @@ Rectangle {
         IconButton {
             Layout.leftMargin: 10
             iconName: root.player.muted ? "speakerMuted" : "speaker"
-            tip: (root.player.muted ? qsTr("Unmute") : qsTr("Mute")) + "  ·  M"
+            tip: (root.player.muted ? qsTr("Unmute") : qsTr("Mute")) + "  ·  " + Hotkeys.labels.vol_mute
             onClicked: root.player.muted = !root.player.muted
         }
         ConeVolume {
@@ -99,13 +99,13 @@ Rectangle {
 
         IconButton {
             iconName: "audio"
-            tip: qsTr("Audio tracks and output") + "  ·  B"
+            tip: qsTr("Audio tracks and output") + "  ·  " + Hotkeys.labels.audio_track
             active: tracks.opened && tracks.tab === "audio"
             onClicked: root.toggleTracks("audio")
         }
         IconButton {
             iconName: "subtitles"
-            tip: qsTr("Subtitles") + "  ·  V"
+            tip: qsTr("Subtitles") + "  ·  " + Hotkeys.labels.subtitle_track
             active: tracks.opened && tracks.tab === "subtitles"
             onClicked: root.toggleTracks("subtitles")
         }
@@ -113,7 +113,7 @@ Rectangle {
         // Planned features (guardrails/02-feature-parity.md): visible now so the layout matches the design.
         IconButton {
             iconName: "settings"
-            tip: qsTr("Playback, video, audio and subtitle settings") + "  ·  Ctrl+E"
+            tip: qsTr("Playback, video, audio and subtitle settings") + "  ·  " + Hotkeys.labels.sidebar
             active: root.settingsActive
             onClicked: root.settingsRequested()
         }

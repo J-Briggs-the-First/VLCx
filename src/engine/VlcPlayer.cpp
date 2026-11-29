@@ -8,6 +8,13 @@
 #include <QFileInfo>
 #include <QRandomGenerator>
 #include <QSet>
+#include <QDateTime>
+#include <QFile>
+#include <QMutex>
+#include <QMutexLocker>
+
+#include <cstdarg>
+#include <cstdio>
 #include <QSettings>
 #include <QMetaObject>
 #include <QPointer>
@@ -20,6 +27,13 @@
 #include <array>
 #include <cmath>
 #include <vector>
+
+// Engine log file (Settings → General → Diagnostics). libVLC writes to it from its own threads.
+struct LogSink {
+    QMutex mutex;
+    QFile file;
+    int minLevel = LIBVLC_ERROR;
+};
 
 namespace {
 
@@ -110,6 +124,8 @@ bool VlcPlayer::createEngine()
     QList<QByteArray> extraArgs;
     for (const QString &arg : styleArguments(m_subStyle))
         extraArgs.append(arg.toUtf8());
+    for (const QString &arg : std::as_const(m_engineOptions))
+        extraArgs.append(arg.toUtf8());
     for (const QString &arg : qEnvironmentVariable("VLCX_VLC_ARGS").split(QLatin1Char(' '), Qt::SkipEmptyParts))
         extraArgs.append(arg.toLocal8Bit());
     std::vector<const char *> args(kInstanceArgs.begin(), kInstanceArgs.end());
@@ -121,6 +137,7 @@ bool VlcPlayer::createEngine()
         m_error = tr("The VLC engine (libVLC) could not start. Is vlc-plugin-base installed?");
         return false;
     }
+    startLog();
     libvlc_set_user_agent(m_instance, "VLCx " VLCX_VERSION, "VLCx/" VLCX_VERSION);
     libvlc_set_app_id(m_instance, "org.vlcx.VLCx", VLCX_VERSION, "vlcx");
 
@@ -151,9 +168,12 @@ void VlcPlayer::destroyEngine()
         m_player = nullptr;
     }
     if (m_instance) {
+        libvlc_log_unset(m_instance);
         libvlc_release(m_instance);
         m_instance = nullptr;
     }
+    delete m_log;
+    m_log = nullptr;
 }
 
 void VlcPlayer::attachEvents()
@@ -221,7 +241,7 @@ void VlcPlayer::handleEvent(const libvlc_event_t *event, void *opaque)
             }
             if (p->m_loopMode == QLatin1String("one"))
                 p->playIndex(p->m_index);
-            else if (p->canNext())
+            else if (p->m_autoAdvance && p->canNext())
                 p->next();
         });
         break;
@@ -311,6 +331,7 @@ void VlcPlayer::openUrls(const QList<QUrl> &urls)
 {
     if (urls.isEmpty())
         return;
+    cancelRestore();
     m_queue.clear();
     for (const QUrl &url : urls)
         m_queue.append({ url, {}, {} });
@@ -323,6 +344,7 @@ void VlcPlayer::playList(const QList<QUrl> &urls, int start)
 {
     if (urls.isEmpty())
         return;
+    cancelRestore();
     m_queue.clear();
     for (const QUrl &url : urls)
         m_queue.append({ url, {}, {} });
@@ -335,6 +357,7 @@ void VlcPlayer::openWithOptions(const QUrl &url, const QString &title, const QSt
 {
     if (!url.isValid())
         return;
+    cancelRestore();
     m_queue = { { url, title, options } };
     emit queueChanged();
     emit queueReplaced();
@@ -426,6 +449,8 @@ void VlcPlayer::playIndex(int index)
 {
     if (!m_player || index < 0 || index >= m_queue.size())
         return;
+    if (m_restoring && index != m_restoreIndex)
+        cancelRestore();   // another item was chosen before the restored one started
 
     const QueueEntry &entry = m_queue.at(index);
     const QByteArray mrl = entry.url.toEncoded();
@@ -434,6 +459,8 @@ void VlcPlayer::playIndex(int index)
         setError(tr("Could not open \"%1\".").arg(entry.url.toDisplayString()));
         return;
     }
+    for (const QString &opt : std::as_const(m_mediaOptions))   // settings: caching…
+        libvlc_media_add_option(media, opt.toUtf8().constData());
     for (const QString &opt : entry.options)
         libvlc_media_add_option(media, opt.toUtf8().constData());
     for (const QString &opt : qEnvironmentVariable("VLCX_MEDIA_OPTS").split(QLatin1Char(' '), Qt::SkipEmptyParts))
@@ -462,7 +489,7 @@ void VlcPlayer::playIndex(int index)
     emit tracksChanged();
     emit delaysChanged();
     setError({});
-    if (entry.options.isEmpty()) // capture devices and the like are not "recent media"
+    if (entry.options.isEmpty() && m_rememberRecent) // capture devices and the like are not "recent media"
         rememberRecent(entry.url, title());
     emit mediaChanged();
     emit navigationChanged();
@@ -1045,4 +1072,106 @@ void VlcPlayer::refreshMetadata()
         m_meta = m;
         emit metadataChanged();
     }
+}
+
+// ---- Settings: engine and media options, auto-advance, recent, log -----------------------------------
+
+void VlcPlayer::setEngineOptions(const QStringList &options)
+{
+    if (options == m_engineOptions)
+        return;
+    m_engineOptions = options;
+    emit engineOptionsChanged();
+    if (m_instance)
+        restartEngine();   // libVLC reads these only when it starts
+}
+
+void VlcPlayer::setMediaOptions(const QStringList &options)
+{
+    if (options == m_mediaOptions)
+        return;
+    m_mediaOptions = options;
+    emit mediaOptionsChanged();
+}
+
+void VlcPlayer::setAutoAdvance(bool on)
+{
+    if (on == m_autoAdvance)
+        return;
+    m_autoAdvance = on;
+    emit autoAdvanceChanged();
+}
+
+void VlcPlayer::setRememberRecent(bool on)
+{
+    if (on == m_rememberRecent)
+        return;
+    m_rememberRecent = on;
+    emit rememberRecentChanged();
+}
+
+void VlcPlayer::setLogFile(const QString &path)
+{
+    if (path == m_logFile)
+        return;
+    m_logFile = path;
+    emit logChanged();
+    if (m_instance)
+        restartEngine();
+}
+
+void VlcPlayer::setLogLevel(const QString &level)
+{
+    if (level == m_logLevel)
+        return;
+    m_logLevel = level;
+    emit logChanged();
+    if (m_instance && !m_logFile.isEmpty())
+        restartEngine();
+}
+
+
+static void logCallback(void *data, int level, const libvlc_log_t *ctx, const char *fmt, va_list args)
+{
+    auto *sink = static_cast<LogSink *>(data);
+    if (level < sink->minLevel)
+        return;
+    char message[2048];
+    vsnprintf(message, sizeof message, fmt, args);
+    const char *module = nullptr, *file = nullptr;
+    unsigned line = 0;
+    libvlc_log_get_context(ctx, &module, &file, &line);
+    static const char *names[] = { "debug", "", "info", "warning", "error" };
+    const QByteArray out = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")).toUtf8() + ' '
+        + (level >= 0 && level <= 4 ? names[level] : "") + ' ' + (module ? module : "?") + ": " + message + '\n';
+    QMutexLocker lock(&sink->mutex);
+    sink->file.write(out);
+    sink->file.flush();
+}
+
+void VlcPlayer::startLog()
+{
+    if (!m_instance || m_logFile.isEmpty())
+        return;
+    auto *sink = new LogSink;
+    QDir().mkpath(QFileInfo(m_logFile).absolutePath());
+    sink->file.setFileName(m_logFile);
+    if (!sink->file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        delete sink;
+        return;
+    }
+    sink->minLevel = m_logLevel == QLatin1String("everything") ? LIBVLC_DEBUG
+                   : m_logLevel == QLatin1String("warnings") ? LIBVLC_WARNING : LIBVLC_ERROR;
+    m_log = sink;
+    libvlc_log_set(m_instance, &logCallback, sink);
+}
+
+void VlcPlayer::cancelRestore()
+{
+    m_restoring = false;
+    m_restoreIndex = -1;
+    m_restoreTime = 0;
+    m_restoreAudio = -1;
+    m_restoreSub = -2;
+    m_restorePaused = false;
 }

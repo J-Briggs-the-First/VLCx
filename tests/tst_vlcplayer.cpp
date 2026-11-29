@@ -483,6 +483,48 @@ private slots:
         b.stop();
     }
 
+    void settingsWiring()
+    {
+        VlcPlayer player;
+        // Media options reach libVLC: start 20 s into a 30 s clip.
+        player.setMediaOptions({ ":start-time=20" });
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.time() >= 20000, 10000);
+        player.setMediaOptions({});
+
+        // Engine options restart the engine in place.
+        QSignalSpy restarted(&player, &VlcPlayer::engineRestarted);
+        player.setEngineOptions({ "--audio-filter=normvol" });
+        QCOMPARE(restarted.count(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.time() >= 19000, 10000);     // kept its place
+        player.setEngineOptions({ "--audio-filter=normvol" });       // unchanged: no restart
+        QCOMPARE(restarted.count(), 1);
+
+        // Log file at the chosen detail.
+        const QString log = m_dir.filePath("engine.log");
+        player.setLogLevel("everything");
+        player.setLogFile(log);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(log).size() > 0, 10000);
+        player.setLogFile(QString());
+
+        // Auto-advance off: stop after the item instead of moving on.
+        player.setAutoAdvance(false);
+        QSignalSpy ended(&player, &VlcPlayer::endReached);
+        player.openUrls({ QUrl::fromLocalFile(m_short), QUrl::fromLocalFile(m_short) });
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 15000);   // (also: no stale restore after the log restart)
+        QTest::qWait(600);
+        QCOMPARE(player.queueIndex(), 0);
+        QVERIFY(!player.playing());
+
+        // Recent media off: nothing new is remembered.
+        player.clearRecent();
+        player.setRememberRecent(false);
+        player.openUrls({ QUrl::fromLocalFile(m_media) });
+        QVERIFY(player.recentMedia().isEmpty());
+        player.stop();
+    }
+
     void audioDevicesDoNotCrash()
     {
         VlcPlayer player;

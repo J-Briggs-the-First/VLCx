@@ -348,7 +348,7 @@ void VideoSurface::setFill(bool fill)
 
 // ---- Snapshot (Shift+S) ------------------------------------------------------------------
 
-QString VideoSurface::saveSnapshot(const QString &directory) const
+QString VideoSurface::saveSnapshot(const QString &directory, const QString &format) const
 {
     QImage frame;
     QSize visible;
@@ -378,9 +378,10 @@ QString VideoSurface::saveSnapshot(const QString &directory) const
 
     if (!QDir().mkpath(directory))
         return {};
+    const QString ext = format == QLatin1String("jpg") ? QStringLiteral("jpg") : QStringLiteral("png");
     const QString file = QDir(directory).filePath(
-        QStringLiteral("vlcxsnap-%1.png").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HH'h'mm'm'ss's'zzz"))));
-    return picture.convertToFormat(QImage::Format_RGB888).save(file) ? file : QString();
+        QStringLiteral("vlcxsnap-%1.%2").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HH'h'mm'm'ss's'zzz")), ext));
+    return picture.convertToFormat(QImage::Format_RGB888).save(file, nullptr, ext == QLatin1String("jpg") ? 92 : -1) ? file : QString();
 }
 
 // ---- Rotation, mirroring -------------------------------------------------------------------

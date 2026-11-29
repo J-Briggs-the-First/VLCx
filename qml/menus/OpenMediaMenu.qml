@@ -13,11 +13,11 @@ VMenu {
     title: qsTr("Open media")
     iconName: "open"
 
-    VMenuItem { text: qsTr("Open file…"); iconName: "file"; keyText: "Ctrl+O"; onTriggered: root.app.openFile() }
-    VMenuItem { text: qsTr("Open folder…"); iconName: "open"; keyText: "Ctrl+F"; onTriggered: root.app.openFolder() }
-    VMenuItem { text: qsTr("Network stream…"); iconName: "network"; keyText: "Ctrl+N"; onTriggered: root.app.openNetwork() }
-    VMenuItem { text: qsTr("Capture device…"); iconName: "capture"; keyText: "Ctrl+C"; onTriggered: root.app.openCapture() }
-    VMenuItem { text: qsTr("Open from clipboard"); iconName: "clipboard"; keyText: "Ctrl+V"; onTriggered: root.app.openClipboard() }
+    VMenuItem { text: qsTr("Open file…"); iconName: "file"; keyText: Hotkeys.labels.open_file; onTriggered: root.app.openFile() }
+    VMenuItem { text: qsTr("Open folder…"); iconName: "open"; keyText: Hotkeys.labels.open_folder; onTriggered: root.app.openFolder() }
+    VMenuItem { text: qsTr("Network stream…"); iconName: "network"; keyText: Hotkeys.labels.open_network; onTriggered: root.app.openNetwork() }
+    VMenuItem { text: qsTr("Capture device…"); iconName: "capture"; keyText: Hotkeys.labels.open_capture; onTriggered: root.app.openCapture() }
+    VMenuItem { text: qsTr("Open from clipboard"); iconName: "clipboard"; keyText: Hotkeys.labels.open_clipboard; onTriggered: root.app.openClipboard() }
 
     ChoiceMenu {
         title: qsTr("Recent media")
@@ -36,6 +36,6 @@ VMenu {
     }
 
     VMenuSeparator {}
-    VMenuItem { text: qsTr("Convert / save…"); iconName: "convert"; keyText: "Ctrl+R"; onTriggered: root.app.openConvert() }
-    VMenuItem { text: qsTr("Stream to network…"); iconName: "stream"; keyText: "Ctrl+S"; onTriggered: root.app.openStream() }
+    VMenuItem { text: qsTr("Convert / save…"); iconName: "convert"; keyText: Hotkeys.labels.convert; onTriggered: root.app.openConvert() }
+    VMenuItem { text: qsTr("Stream to network…"); iconName: "stream"; keyText: Hotkeys.labels.stream; onTriggered: root.app.openStream() }
 }

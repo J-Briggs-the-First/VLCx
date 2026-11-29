@@ -18,19 +18,19 @@ VMenu {
     VMenuItem {
         text: root.player.playing ? qsTr("Pause") : qsTr("Play")
         iconName: root.player.playing ? "pause" : "play"
-        keyText: "Space"
+        keyText: Hotkeys.labels.play_pause
         enabled: root.player.hasMedia
         onTriggered: root.player.togglePause()
     }
-    VMenuItem { text: qsTr("Stop"); iconName: "stop"; keyText: "S"; enabled: root.player.hasMedia; onTriggered: root.player.stop() }
-    VMenuItem { text: qsTr("Previous item"); iconName: "previous"; keyText: "P"; enabled: root.player.hasMedia; onTriggered: root.player.previous() }
-    VMenuItem { text: qsTr("Next item"); iconName: "next"; keyText: "N"; enabled: root.player.canNext; onTriggered: root.player.next() }
+    VMenuItem { text: qsTr("Stop"); iconName: "stop"; keyText: Hotkeys.labels.stop; enabled: root.player.hasMedia; onTriggered: root.player.stop() }
+    VMenuItem { text: qsTr("Previous item"); iconName: "previous"; keyText: Hotkeys.labels.prev; enabled: root.player.hasMedia; onTriggered: root.player.previous() }
+    VMenuItem { text: qsTr("Next item"); iconName: "next"; keyText: Hotkeys.labels.next; enabled: root.player.canNext; onTriggered: root.player.next() }
     // libVLC 3 has no recording API; it arrives with libVLC 4 (guardrails/02).
     VMenuItem { text: qsTr("Record (needs libVLC 4)"); iconName: "record"; keyText: "Shift+R"; enabled: false }
     VMenuItem {
         text: root.app.uiHidden ? qsTr("Show UI") : qsTr("Hide UI")
         iconName: "hideUi"
-        keyText: "Ctrl+\\"
+        keyText: Hotkeys.labels.hide_ui
         onTriggered: root.app.toggleHideUi()
     }
 
@@ -45,18 +45,18 @@ VMenu {
             textFor: (r) => (r === 1 ? qsTr("Normal") : r + "×")
             onChosen: (r) => root.app.setRate(r)
         }
-        VMenuItem { text: qsTr("Faster"); keyText: "+"; enabled: root.player.rate < 4; onTriggered: root.app.setRate(root.player.faster()) }
-        VMenuItem { text: qsTr("Slower"); keyText: "-"; enabled: root.player.rate > 0.25; onTriggered: root.app.setRate(root.player.slower()) }
-        VMenuItem { text: qsTr("Normal speed"); keyText: "="; enabled: root.player.rate !== 1; onTriggered: root.app.setRate(1) }
+        VMenuItem { text: qsTr("Faster"); keyText: Hotkeys.labels.faster; enabled: root.player.rate < 4; onTriggered: root.app.setRate(root.player.faster()) }
+        VMenuItem { text: qsTr("Slower"); keyText: Hotkeys.labels.slower; enabled: root.player.rate > 0.25; onTriggered: root.app.setRate(root.player.slower()) }
+        VMenuItem { text: qsTr("Normal speed"); keyText: Hotkeys.labels.rate_normal; enabled: root.player.rate !== 1; onTriggered: root.app.setRate(1) }
         VMenuSeparator {}
-        VMenuItem { text: qsTr("Jump forward 10 s"); keyText: "Alt+→"; enabled: root.player.hasMedia; onTriggered: root.app.jump(10000, "Alt+→") }
-        VMenuItem { text: qsTr("Jump back 10 s"); keyText: "Alt+←"; enabled: root.player.hasMedia; onTriggered: root.app.jump(-10000, "Alt+←") }
+        VMenuItem { text: qsTr("Jump forward 10 s"); keyText: Hotkeys.labels.jump_short_forward; enabled: root.player.hasMedia; onTriggered: root.app.jump(10000, "Alt+→") }
+        VMenuItem { text: qsTr("Jump back 10 s"); keyText: Hotkeys.labels.jump_short_back; enabled: root.player.hasMedia; onTriggered: root.app.jump(-10000, "Alt+←") }
     }
 
     VMenu {
         title: qsTr("Video")
         iconName: "video"
-        VMenuItem { text: root.app.fullscreen ? qsTr("Exit fullscreen") : qsTr("Fullscreen"); iconName: "fullscreen"; keyText: "F"; onTriggered: root.app.toggleFullscreen() }
+        VMenuItem { text: root.app.fullscreen ? qsTr("Exit fullscreen") : qsTr("Fullscreen"); iconName: "fullscreen"; keyText: Hotkeys.labels.fullscreen; onTriggered: root.app.toggleFullscreen() }
         ChoiceMenu {
             title: qsTr("Video track")
             iconName: "video"
@@ -66,7 +66,7 @@ VMenu {
             onChosen: (id) => root.player.videoTrack = id
         }
         ChoiceMenu {
-            title: qsTr("Aspect ratio") + "   A"
+            title: qsTr("Aspect ratio") + "   " + Hotkeys.labels.aspect_ratio
             iconName: "aspect"
             model: [""].concat(root.surface.ratios())
             currentValue: root.surface.aspectRatio
@@ -74,7 +74,7 @@ VMenu {
             onChosen: (r) => root.app.setAspect(r, "")
         }
         ChoiceMenu {
-            title: qsTr("Crop") + "   C"
+            title: qsTr("Crop") + "   " + Hotkeys.labels.crop
             iconName: "crop"
             model: [""].concat(root.surface.ratios())
             currentValue: root.surface.crop
@@ -88,7 +88,7 @@ VMenu {
             onTriggered: root.surface.fill = !root.surface.fill
         }
         VMenuSeparator {}
-        VMenuItem { text: qsTr("Take snapshot"); iconName: "snapshot"; keyText: "Shift+S"; enabled: root.surface.hasFrame; onTriggered: root.app.takeSnapshot() }
+        VMenuItem { text: qsTr("Take snapshot"); iconName: "snapshot"; keyText: Hotkeys.labels.snapshot; enabled: root.surface.hasFrame; onTriggered: root.app.takeSnapshot() }
     }
 
     VMenu {
@@ -96,7 +96,7 @@ VMenu {
         iconName: "audio"
         onAboutToShow: root.player.refreshAudioDevices()
         ChoiceMenu {
-            title: qsTr("Audio track") + "   B"
+            title: qsTr("Audio track") + "   " + Hotkeys.labels.audio_track
             iconName: "audio"
             model: root.player.audioTracks
             currentValue: root.player.audioTrack
@@ -125,16 +125,16 @@ VMenu {
             onChosen: (id) => root.player.stereoMode = id
         }
         VMenuSeparator {}
-        VMenuItem { text: root.player.muted ? qsTr("Unmute") : qsTr("Mute"); iconName: root.player.muted ? "speakerMuted" : "speaker"; keyText: "M"; onTriggered: root.player.muted = !root.player.muted }
-        VMenuItem { text: qsTr("Volume up"); keyText: "Ctrl+↑"; onTriggered: root.app.changeVolume(5, "Ctrl+↑") }
-        VMenuItem { text: qsTr("Volume down"); keyText: "Ctrl+↓"; onTriggered: root.app.changeVolume(-5, "Ctrl+↓") }
+        VMenuItem { text: root.player.muted ? qsTr("Unmute") : qsTr("Mute"); iconName: root.player.muted ? "speakerMuted" : "speaker"; keyText: Hotkeys.labels.vol_mute; onTriggered: root.player.muted = !root.player.muted }
+        VMenuItem { text: qsTr("Volume up"); keyText: Hotkeys.labels.vol_up; onTriggered: root.app.changeVolume(5, "Ctrl+↑") }
+        VMenuItem { text: qsTr("Volume down"); keyText: Hotkeys.labels.vol_down; onTriggered: root.app.changeVolume(-5, "Ctrl+↓") }
     }
 
     VMenu {
         title: qsTr("Subtitle")
         iconName: "subtitles"
         ChoiceMenu {
-            title: qsTr("Subtitle track") + "   V"
+            title: qsTr("Subtitle track") + "   " + Hotkeys.labels.subtitle_track
             iconName: "subtitles"
             model: root.player.subtitleTracks
             currentValue: root.player.subtitleTrack
@@ -143,8 +143,8 @@ VMenu {
         }
         VMenuItem { text: qsTr("Add subtitle file…"); iconName: "plus"; enabled: root.player.hasMedia; onTriggered: root.app.addSubtitle() }
         VMenuSeparator {}
-        VMenuItem { text: qsTr("Delay +50 ms"); keyText: "H"; enabled: root.player.hasMedia; onTriggered: root.app.shiftDelay("subtitles", 50, "H") }
-        VMenuItem { text: qsTr("Delay −50 ms"); keyText: "G"; enabled: root.player.hasMedia; onTriggered: root.app.shiftDelay("subtitles", -50, "G") }
+        VMenuItem { text: qsTr("Delay +50 ms"); keyText: Hotkeys.labels.subdelay_up; enabled: root.player.hasMedia; onTriggered: root.app.shiftDelay("subtitles", 50, "H") }
+        VMenuItem { text: qsTr("Delay −50 ms"); keyText: Hotkeys.labels.subdelay_down; enabled: root.player.hasMedia; onTriggered: root.app.shiftDelay("subtitles", -50, "G") }
         VMenuItem { text: qsTr("Reset delay"); enabled: root.player.subtitleDelay !== 0; onTriggered: root.player.subtitleDelay = 0 }
     }
 
@@ -152,18 +152,18 @@ VMenu {
         title: qsTr("More settings")
         iconName: "settings"
         VMenuItem { text: qsTr("Audio & subtitle tracks…"); iconName: "subtitles"; onTriggered: root.app.openTracks("subtitles") }
-        VMenuItem { text: qsTr("Keyboard shortcuts (coming soon)"); iconName: "keyboard"; enabled: false }
-        VMenuItem { text: qsTr("Settings (coming soon)"); iconName: "settings"; keyText: "Ctrl+P"; enabled: false }
+        VMenuItem { text: qsTr("Keyboard shortcuts"); iconName: "keyboard"; keyText: Hotkeys.labels.shortcuts; onTriggered: root.app.openShortcuts() }
+        VMenuItem { text: qsTr("Settings"); iconName: "settings"; keyText: Hotkeys.labels.settings; onTriggered: root.app.openSettings("") }
     }
 
     VMenu {
         title: qsTr("Playlist")
         iconName: "queue"
         VMenuItem { text: qsTr("No loop"); selected: root.player.loopMode === "off"; onTriggered: root.app.setLoop("off") }
-        VMenuItem { text: qsTr("Loop all"); iconName: "loop"; keyText: "L"; selected: root.player.loopMode === "all"; onTriggered: root.app.setLoop("all") }
+        VMenuItem { text: qsTr("Loop all"); iconName: "loop"; keyText: Hotkeys.labels.loop; selected: root.player.loopMode === "all"; onTriggered: root.app.setLoop("all") }
         VMenuItem { text: qsTr("Loop one"); iconName: "loop"; selected: root.player.loopMode === "one"; onTriggered: root.app.setLoop("one") }
         VMenuSeparator {}
-        VMenuItem { text: qsTr("Shuffle"); iconName: "shuffle"; keyText: "R"; selected: root.player.shuffle; onTriggered: root.app.toggleShuffle() }
+        VMenuItem { text: qsTr("Shuffle"); iconName: "shuffle"; keyText: Hotkeys.labels.random; selected: root.player.shuffle; onTriggered: root.app.toggleShuffle() }
     }
 
     OpenMediaMenu {
@@ -171,5 +171,5 @@ VMenu {
         player: root.player
     }
 
-    VMenuItem { text: qsTr("Quit VLCx"); iconName: "quit"; keyText: "Ctrl+Q"; onTriggered: Qt.quit() }
+    VMenuItem { text: qsTr("Quit VLCx"); iconName: "quit"; keyText: Hotkeys.labels.quit; onTriggered: Qt.quit() }
 }

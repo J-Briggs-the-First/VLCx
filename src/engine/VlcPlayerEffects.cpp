@@ -527,6 +527,7 @@ void VlcPlayer::restartEngine()
 
     if (hadMedia) {
         m_restoring = true;
+        m_restoreIndex = m_index;
         playIndex(m_index);
     } else {
         m_restoreAudio = -1;
@@ -594,4 +595,24 @@ void VlcPlayer::applySettings(const QVariantMap &s)
 
     if (s.contains(QStringLiteral("subtitleStyle")))
         setSubtitleStyle(s.value(QStringLiteral("subtitleStyle")).toMap()); // last: may restart the engine
+}
+
+// ---- Settings → Extensions ----------------------------------------------------------------------------
+
+QVariantList VlcPlayer::availableModules() const
+{
+    QVariantList out;
+    if (!m_instance)
+        return out;
+    auto take = [&out](libvlc_module_description_t *list, const QString &kind) {
+        for (const libvlc_module_description_t *m = list; m; m = m->p_next)
+            out.append(QVariantMap { { QStringLiteral("name"), QString::fromUtf8(m->psz_name) },
+                                     { QStringLiteral("label"), QString::fromUtf8(m->psz_shortname ? m->psz_shortname : m->psz_name) },
+                                     { QStringLiteral("kind"), kind } });
+        if (list)
+            libvlc_module_description_list_release(list);
+    };
+    take(libvlc_audio_filter_list_get(m_instance), QStringLiteral("audio"));
+    take(libvlc_video_filter_list_get(m_instance), QStringLiteral("video"));
+    return out;
 }

@@ -18,7 +18,7 @@ AbstractButton {
     Accessible.name: playing ? qsTr("Pause") : qsTr("Play")
     ToolTip.visible: hovered
     ToolTip.delay: 600
-    ToolTip.text: (playing ? qsTr("Pause") : qsTr("Play")) + "  ·  Space"
+    ToolTip.text: (playing ? qsTr("Pause") : qsTr("Play")) + "  ·  " + Hotkeys.labels.play_pause
 
     background: Rectangle {
         radius: Theme.radiusSm

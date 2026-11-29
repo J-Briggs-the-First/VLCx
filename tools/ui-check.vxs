@@ -204,3 +204,80 @@ click 115 174
 wait 1500
 expect libraryView.location === "network"
 shot 25-library-network
+
+# ---------------------------------------------------------------------------------------------
+log 10. Settings window
+key Esc
+wait 600
+key Ctrl+P
+wait 800
+expect settingsWindow.opened
+expect settingsWindow.category === "general"
+shot 26-settings-general
+# Theme: Light segment; accent: the blue swatch
+click 990 140
+wait 400
+expect AppSettings.values.general_theme === "light"
+click 1026 182
+wait 400
+expect AppSettings.values.general_accent === "blue"
+shot 27-settings-light-blue
+# Categories and the Advanced section
+click 175 225
+wait 500
+expect settingsWindow.category === "controls"
+click 764 348
+wait 500
+expect settingsWindow.showAdvanced
+# Search across every category
+click 230 48
+type subtitle
+wait 600
+expect settingsWindow.results.length >= 3
+shot 28-settings-search
+key Esc
+wait 500
+expect !settingsWindow.opened
+shot 29-player-light
+eval AppSettings.set("general_theme", "dark")
+eval AppSettings.set("general_accent", "orange")
+wait 300
+
+# ---------------------------------------------------------------------------------------------
+log 11. Keyboard shortcuts
+key F1
+wait 700
+expect shortcutsDialog.opened
+click 575 98
+type mute
+wait 400
+# Click Mute's key and press U: no conflict, so it is taken at once
+click 888 185
+wait 300
+expect shortcutsDialog.capturing === "vol-mute"
+key U
+wait 300
+expect Hotkeys.keys.vol_mute === "U"
+# Taking Stop's key shows the conflict bar instead
+click 888 185
+wait 300
+key S
+wait 300
+expect shortcutsDialog.conflictWith === "stop"
+shot 30-shortcut-conflict
+eval shortcutsDialog.conflictWith = ""
+eval shortcutsDialog.pendingKey = ""
+eval shortcutsDialog.capturing = ""
+key Esc
+wait 500
+expect !shortcutsDialog.opened
+expect !player.muted
+key U
+wait 400
+expect player.muted
+expect Hotkeys.labels.vol_mute === "U"
+key U
+wait 300
+eval Hotkeys.reset("vol-mute")
+wait 200
+expect Hotkeys.keys.vol_mute === "M"

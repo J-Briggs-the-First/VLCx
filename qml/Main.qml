@@ -40,7 +40,11 @@ ApplicationWindow {
     function toggleFullscreen() {
         if (fullscreen) win.showNormal(); else win.showFullScreen()
     }
-    function act(message, shortcut) { osd.show(message, shortcut) }
+    // On-screen message, naming the key unless Settings → Interface says not to.
+    function act(message, shortcut) {
+        if (!cfg.interface_osd) return
+        osd.show(message, cfg.interface_osdKeys ? shortcut : "")
+    }
     function jump(ms, shortcut) {
         if (!player.hasMedia) return
         player.jump(ms)
@@ -131,11 +135,17 @@ ApplicationWindow {
         libraryFolderDialog.open()
     }
     // "Continue from 12:34?" when an item was left part-way (once per item).
+    // Settings → Playback: ask, always continue, or always start over.
     function offerResume() {
         resumePrompt.hide()
         const at = library.resumePosition(player.currentUrl)
-        if (at > 0)
+        if (at <= 0 || cfg.playback_resume === "never") return
+        if (cfg.playback_resume === "always") {
+            resumeTimer.position = at
+            resumeTimer.restart()
+        } else {
             resumePrompt.show(at, player.formatTime(at))
+        }
     }
 
     // ---- Presets (brief §5) ----------------------------------------------------------------------
@@ -206,18 +216,19 @@ ApplicationWindow {
         act(player.shuffle ? qsTr("Shuffle on") : qsTr("Shuffle off"), "R")
     }
     function takeSnapshot() {
-        const file = video.saveSnapshot(AppUtils.snapshotDirectory())
-        act(file.length > 0 ? qsTr("Snapshot saved to Pictures/VLCx: %1").arg(AppUtils.fileName(AppUtils.localFileUrl(file)))
-                           : qsTr("No picture to save"), "Shift+S")
+        const dir = cfg.video_snapshotDir || AppUtils.snapshotDirectory()
+        const file = video.saveSnapshot(dir, cfg.video_snapshotFormat)
+        act(file.length > 0 ? qsTr("Snapshot saved: %1").arg(AppUtils.fileName(AppUtils.localFileUrl(file)))
+                           : qsTr("No picture to save"), keyOf("snapshot"))
     }
     function cycleTrack(kind) {
         if (!player.hasMedia) return
         if (kind === "audio") {
             const name = player.cycleAudioTrack()
-            act(qsTr("Audio track: %1").arg(name || qsTr("none")), "B")
+            act(qsTr("Audio track: %1").arg(name || qsTr("none")), keyOf("audio-track"))
         } else {
             const name = player.cycleSubtitleTrack()
-            act(qsTr("Subtitles: %1").arg(name || qsTr("none")), "V")
+            act(qsTr("Subtitles: %1").arg(name || qsTr("none")), keyOf("subtitle-track"))
         }
     }
     function shiftDelay(kind, deltaMs, shortcut) {
@@ -265,7 +276,7 @@ ApplicationWindow {
         }
         Rectangle {  // mini player frame: click to go back to the video
             id: mini
-            visible: win.libraryOpen && win.player.hasMedia && video.hasFrame
+            visible: win.libraryOpen && win.player.hasMedia && video.hasFrame && win.cfg.interface_miniPlayer
             anchors { right: parent.right; bottom: controlBar.top; margins: 16 }
             width: 320
             height: 180
@@ -295,8 +306,14 @@ ApplicationWindow {
             cursorShape: win.fullscreen && !win.chromeVisible ? Qt.BlankCursor : Qt.ArrowCursor
             onPositionChanged: win.poke()
             onClicked: (mouse) => { if (mouse.button === Qt.RightButton) contextMenu.popup() }
-            onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) win.toggleFullscreen() }
-            onWheel: (w) => win.changeVolume(w.angleDelta.y > 0 ? 5 : -5, qsTr("Wheel"))
+            onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton && win.cfg.controls_doubleClick) win.toggleFullscreen() }
+            onWheel: (w) => {
+                const up = w.angleDelta.y > 0
+                if (win.cfg.controls_wheel === "volume")
+                    win.changeVolume(up ? win.cfg.controls_volumeStep : -win.cfg.controls_volumeStep, qsTr("Wheel"))
+                else if (win.cfg.controls_wheel === "seek")
+                    win.jump((up ? 1 : -1) * win.cfg.controls_jumpShort * 1000, qsTr("Wheel"))
+            }
         }
 
         DropArea {
@@ -415,11 +432,93 @@ ApplicationWindow {
                 win.act(qsTr("Added %1 to the library").arg(AppUtils.fileName(selectedFolder)), "")
         }
     }
-    // Nothing to play at start: open the library's Home instead of a blank screen (brief §6).
-    Component.onCompleted: Qt.callLater(() => {
-        library.rescan()
-        if (!win.player.hasMedia) win.openLibrary("home")
-    })
+    // ---- Settings (brief §9) --------------------------------------------------------------------
+    SettingsWindow { id: settingsWindow; app: win; player: win.player; library: library }
+    ShortcutsDialog { id: shortcutsDialog }
+    function openSettings(category) {
+        if (category) settingsWindow.category = category
+        settingsWindow.open()
+    }
+    function openShortcuts() { shortcutsDialog.open() }
+
+    // Theme: Dark / Light / System (follows the desktop's palette), accent colour.
+    SystemPalette { id: systemPalette }
+    Binding { target: Theme; property: "mode"
+              value: win.cfg.general_theme === "system" ? (systemPalette.window.hslLightness < 0.5 ? "dark" : "light") : win.cfg.general_theme }
+    Binding { target: Theme; property: "accentName"; value: win.cfg.general_accent }
+    Binding { target: Theme; property: "hideDelay"; value: win.cfg.interface_hideDelay * 1000 }
+    // Engine and per-item options, queue and privacy switches.
+    Binding { target: win.player; property: "engineOptions"; value: AppSettings.engineArguments }
+    Binding { target: win.player; property: "mediaOptions"; value: AppSettings.mediaOptions }
+    Binding { target: win.player; property: "autoAdvance"; value: win.cfg.playback_autoAdvance }
+    Binding { target: win.player; property: "rememberRecent"; value: win.cfg.privacy_recent }
+    Binding { target: win.player; property: "logLevel"; value: win.cfg.general_logDetail }
+    Binding { target: win.player; property: "logFile"; value: win.cfg.general_log ? win.cfg.general_logFile : "" }
+    Binding { target: library; property: "historyEnabled"; value: win.cfg.privacy_history }
+    Binding { target: library; property: "thumbnailsEnabled"; value: win.cfg.library_thumbnails }
+    Binding { target: library; property: "watchEnabled"; value: win.cfg.library_watch }
+    // Settings that set a starting point the sidebar can still change: applied when they change.
+    Connections {
+        target: AppSettings
+        function onChanged(key) {
+            switch (key) {
+            case "audio_language": win.player.preferredAudioLanguage = win.cfg.audio_language; break
+            case "subtitles_language": win.player.preferredSubtitleLanguage = win.cfg.subtitles_language; break
+            case "video_deinterlace": win.player.deinterlace = win.cfg.video_deinterlace; break
+            case "video_fill": video.fill = win.cfg.video_fill; break
+            }
+        }
+    }
+    // The subtitle style set in the sidebar is kept for next time.
+    Connections {
+        target: win.player
+        function onSubtitleStyleChanged() { AppSettings.set("state_subtitleStyle", win.player.subtitleStyle) }
+    }
+    Timer {   // "Always continue": jump once the item is playing
+        id: resumeTimer
+        property real position: 0
+        interval: 400
+        onTriggered: if (win.player.playing) win.player.jump(position - win.player.time); else restart()
+    }
+    onVisibilityChanged: (state) => {
+        if (state === Window.Minimized && cfg.interface_pauseOnMinimize && player.playing) player.pause()
+    }
+    onClosing: {
+        if (cfg.general_rememberWindow && visibility === Window.Windowed)
+            AppSettings.set("state_window", { x: x, y: y, width: width, height: height })
+    }
+
+    // Start-up: apply starting values, then show the library, an empty player or the last item.
+    Component.onCompleted: {
+        const geo = cfg.state_window
+        if (cfg.general_rememberWindow && geo && geo.width >= minimumWidth && geo.height >= minimumHeight) {
+            x = geo.x; y = geo.y; width = geo.width; height = geo.height
+        }
+        player.volume = cfg.audio_volume
+        player.loopMode = cfg.playback_loop
+        player.preferredAudioLanguage = cfg.audio_language
+        player.preferredSubtitleLanguage = cfg.subtitles_language
+        player.deinterlace = cfg.video_deinterlace
+        video.fill = cfg.video_fill
+        if (cfg.state_subtitleStyle && Object.keys(cfg.state_subtitleStyle).length > 0)
+            player.setSubtitleStyle(cfg.state_subtitleStyle)
+        Qt.callLater(() => {
+            if (cfg.library_rescanOnStart) library.rescan()
+            if (win.player.hasMedia) return
+            if (cfg.general_startup === "library") win.openLibrary("home")
+            else if (cfg.general_startup === "resume") {
+                const last = library.history(1)
+                if (last.length > 0) { player.openUrls([last[0].url]); pauseOnStart.armed = true }
+            }
+        })
+    }
+    Connections {
+        id: pauseOnStart
+        property bool armed: false
+        target: win.player
+        function onPlayingChanged() { if (pauseOnStart.armed && win.player.playing) { pauseOnStart.armed = false; win.player.pause() } }
+        function onMediaChanged() { if (win.cfg.interface_fullscreenOnStart && !win.fullscreen) win.showFullScreen() }
+    }
 
     FileDialog {
         id: subtitleDialog
@@ -488,14 +587,18 @@ ApplicationWindow {
     ConvertDialog { id: convertDialog; player: win.player; converter: converter }
     AboutDialog { id: aboutDialog }
 
-    // ---- Hotkeys: VLC 3 defaults first, then documented VLCx additions ------------------------
-    Shortcut { sequence: "Space"; onActivated: { win.player.togglePause(); win.act(win.player.playing ? qsTr("Pause") : qsTr("Play"), "Space") } }
-    Shortcut { sequence: "S"; onActivated: { win.player.stop(); win.act(qsTr("Stop"), "S") } }
-    Shortcut { sequence: "N"; onActivated: { win.player.next(); win.act(qsTr("Next"), "N") } }
-    Shortcut { sequence: "P"; onActivated: { win.player.previous(); win.act(qsTr("Previous"), "P") } }
-    Shortcut { sequence: "F"; onActivated: win.toggleFullscreen() }
-    // Esc steps back one layer: track popup → library → right panel → fullscreen.
-    // (The track popup never takes keyboard focus, so it can't see Esc itself.)
+    // ---- Hotkeys: VLC's keys by default, remappable in Settings → Controls (F1) -------------------
+    readonly property var hk: Hotkeys.keys
+    function keyOf(id) { return Hotkeys.label(id) }
+    readonly property var cfg: AppSettings.values
+    function jumpBy(sign, kind, id) { win.jump(sign * cfg["controls_jump" + kind] * 1000, keyOf(id)) }
+
+    Shortcut { sequence: win.hk.play_pause; onActivated: { win.player.togglePause(); win.act(win.player.playing ? qsTr("Pause") : qsTr("Play"), win.keyOf("play-pause")) } }
+    Shortcut { sequence: win.hk.stop; onActivated: { win.player.stop(); win.act(qsTr("Stop"), win.keyOf("stop")) } }
+    Shortcut { sequence: win.hk.next; onActivated: { win.player.next(); win.act(qsTr("Next"), win.keyOf("next")) } }
+    Shortcut { sequence: win.hk.prev; onActivated: { win.player.previous(); win.act(qsTr("Previous"), win.keyOf("prev")) } }
+    Shortcut { sequence: win.hk.fullscreen; onActivated: win.toggleFullscreen() }
+    // Esc steps back one layer: track popup → library → right panel → fullscreen. (Fixed, not remappable.)
     Shortcut { sequence: "Esc"; enabled: win.fullscreen || win.rightPanel !== "" || win.libraryOpen || controlBar.popupOpen
                onActivated: {
                    if (controlBar.popupOpen) controlBar.closePopups()
@@ -503,47 +606,48 @@ ApplicationWindow {
                    else if (win.rightPanel !== "") win.rightPanel = ""
                    else if (win.fullscreen) win.showNormal()
                } }
-    Shortcut { sequence: "Ctrl+L"; onActivated: win.toggleLibrary() }
-    Shortcut { sequence: "Ctrl+E"; onActivated: win.toggleSidebar() }
-    Shortcut { sequence: "Shift+Left";     onActivated: win.jump(-3000, "Shift+←") }
-    Shortcut { sequence: "Shift+Right";    onActivated: win.jump(3000, "Shift+→") }
-    Shortcut { sequence: "Alt+Left";       onActivated: win.jump(-10000, "Alt+←") }
-    Shortcut { sequence: "Alt+Right";      onActivated: win.jump(10000, "Alt+→") }
-    Shortcut { sequence: "Ctrl+Left";      onActivated: win.jump(-60000, "Ctrl+←") }
-    Shortcut { sequence: "Ctrl+Right";     onActivated: win.jump(60000, "Ctrl+→") }
-    Shortcut { sequence: "Ctrl+Alt+Left";  onActivated: win.jump(-300000, "Ctrl+Alt+←") }
-    Shortcut { sequence: "Ctrl+Alt+Right"; onActivated: win.jump(300000, "Ctrl+Alt+→") }
-    Shortcut { sequence: "Ctrl+Up";   onActivated: win.changeVolume(5, "Ctrl+↑") }
-    Shortcut { sequence: "Ctrl+Down"; onActivated: win.changeVolume(-5, "Ctrl+↓") }
-    Shortcut { sequence: "M"; onActivated: { win.player.muted = !win.player.muted; win.act(win.player.muted ? qsTr("Muted") : qsTr("Unmuted"), "M") } }
-    Shortcut { sequence: "B"; onActivated: win.cycleTrack("audio") }
-    Shortcut { sequence: "V"; onActivated: win.cycleTrack("subtitles") }
-    Shortcut { sequence: "G"; onActivated: win.shiftDelay("subtitles", -50, "G") }
-    Shortcut { sequence: "H"; onActivated: win.shiftDelay("subtitles", 50, "H") }
-    Shortcut { sequence: "J"; onActivated: win.shiftDelay("audio", -50, "J") }
-    Shortcut { sequence: "K"; onActivated: win.shiftDelay("audio", 50, "K") }
-    Shortcut { sequences: ["+", "Shift++"]; onActivated: win.setRate(win.player.faster(), "+") }
-    Shortcut { sequence: "-"; onActivated: win.setRate(win.player.slower(), "-") }
-    Shortcut { sequence: "="; onActivated: win.setRate(1, "=") }
-    Shortcut { sequence: "A"; onActivated: win.setAspect(win.nextRatio(video.aspectRatio), "A") }
-    Shortcut { sequence: "C"; onActivated: win.setCrop(win.nextRatio(video.crop), "C") }
-    Shortcut { sequence: "Shift+S"; onActivated: win.takeSnapshot() }
-    Shortcut { sequence: "L"; onActivated: win.setLoop(win.player.cycleLoopMode()) }
-    Shortcut { sequence: "R"; onActivated: win.toggleShuffle() }
-    // VLC's menu shortcuts (Media menu)
-    Shortcut { sequence: StandardKey.Open; onActivated: win.openFile() }
-    Shortcut { sequence: "Ctrl+F"; onActivated: win.openFolder() }
-    Shortcut { sequence: "Ctrl+N"; onActivated: win.openNetwork() }
-    Shortcut { sequence: "Ctrl+C"; onActivated: win.openCapture() }
-    Shortcut { sequence: "Ctrl+V"; onActivated: win.openClipboard() }
-    Shortcut { sequence: "Ctrl+R"; onActivated: win.openConvert() }
-    Shortcut { sequence: "Ctrl+S"; onActivated: win.openStream() }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
-    // Keyboard access to the right-click menu
+    Shortcut { sequence: win.hk.library; onActivated: win.toggleLibrary() }
+    Shortcut { sequence: win.hk.sidebar; onActivated: win.toggleSidebar() }
+    Shortcut { sequence: win.hk.settings; onActivated: win.openSettings("") }
+    Shortcut { sequence: win.hk.shortcuts; onActivated: win.openShortcuts() }
+    Shortcut { sequence: win.hk.jump_back; onActivated: win.jumpBy(-1, "Short", "jump-back") }
+    Shortcut { sequence: win.hk.jump_forward; onActivated: win.jumpBy(1, "Short", "jump-forward") }
+    Shortcut { sequence: win.hk.jump_extrashort_back; onActivated: win.jumpBy(-1, "ExtraShort", "jump-extrashort-back") }
+    Shortcut { sequence: win.hk.jump_extrashort_forward; onActivated: win.jumpBy(1, "ExtraShort", "jump-extrashort-forward") }
+    Shortcut { sequence: win.hk.jump_short_back; onActivated: win.jumpBy(-1, "Short", "jump-short-back") }
+    Shortcut { sequence: win.hk.jump_short_forward; onActivated: win.jumpBy(1, "Short", "jump-short-forward") }
+    Shortcut { sequence: win.hk.jump_medium_back; onActivated: win.jumpBy(-1, "Medium", "jump-medium-back") }
+    Shortcut { sequence: win.hk.jump_medium_forward; onActivated: win.jumpBy(1, "Medium", "jump-medium-forward") }
+    Shortcut { sequence: win.hk.jump_long_back; onActivated: win.jumpBy(-1, "Long", "jump-long-back") }
+    Shortcut { sequence: win.hk.jump_long_forward; onActivated: win.jumpBy(1, "Long", "jump-long-forward") }
+    Shortcut { sequence: win.hk.vol_up; onActivated: win.changeVolume(win.cfg.controls_volumeStep, win.keyOf("vol-up")) }
+    Shortcut { sequence: win.hk.vol_down; onActivated: win.changeVolume(-win.cfg.controls_volumeStep, win.keyOf("vol-down")) }
+    Shortcut { sequence: win.hk.vol_mute; onActivated: { win.player.muted = !win.player.muted; win.act(win.player.muted ? qsTr("Muted") : qsTr("Unmuted"), win.keyOf("vol-mute")) } }
+    Shortcut { sequence: win.hk.audio_track; onActivated: win.cycleTrack("audio") }
+    Shortcut { sequence: win.hk.subtitle_track; onActivated: win.cycleTrack("subtitles") }
+    Shortcut { sequence: win.hk.subdelay_down; onActivated: win.shiftDelay("subtitles", -50, win.keyOf("subdelay-down")) }
+    Shortcut { sequence: win.hk.subdelay_up; onActivated: win.shiftDelay("subtitles", 50, win.keyOf("subdelay-up")) }
+    Shortcut { sequence: win.hk.audiodelay_down; onActivated: win.shiftDelay("audio", -50, win.keyOf("audiodelay-down")) }
+    Shortcut { sequence: win.hk.audiodelay_up; onActivated: win.shiftDelay("audio", 50, win.keyOf("audiodelay-up")) }
+    Shortcut { sequence: win.hk.faster; onActivated: win.setRate(win.player.faster(), win.keyOf("faster")) }
+    Shortcut { sequence: "Shift++"; enabled: win.hk.faster === "+"; onActivated: win.setRate(win.player.faster(), "+") }  // "+" on most layouts
+    Shortcut { sequence: win.hk.slower; onActivated: win.setRate(win.player.slower(), win.keyOf("slower")) }
+    Shortcut { sequence: win.hk.rate_normal; onActivated: win.setRate(1, win.keyOf("rate-normal")) }
+    Shortcut { sequence: win.hk.aspect_ratio; onActivated: win.setAspect(win.nextRatio(video.aspectRatio), win.keyOf("aspect-ratio")) }
+    Shortcut { sequence: win.hk.crop; onActivated: win.setCrop(win.nextRatio(video.crop), win.keyOf("crop")) }
+    Shortcut { sequence: win.hk.snapshot; onActivated: win.takeSnapshot() }
+    Shortcut { sequence: win.hk.loop; onActivated: win.setLoop(win.player.cycleLoopMode()) }
+    Shortcut { sequence: win.hk.random; onActivated: win.toggleShuffle() }
+    Shortcut { sequence: win.hk.open_file; onActivated: win.openFile() }
+    Shortcut { sequence: win.hk.open_folder; onActivated: win.openFolder() }
+    Shortcut { sequence: win.hk.open_network; onActivated: win.openNetwork() }
+    Shortcut { sequence: win.hk.open_capture; onActivated: win.openCapture() }
+    Shortcut { sequence: win.hk.open_clipboard; onActivated: win.openClipboard() }
+    Shortcut { sequence: win.hk.convert; onActivated: win.openConvert() }
+    Shortcut { sequence: win.hk.stream; onActivated: win.openStream() }
+    Shortcut { sequence: win.hk.quit; onActivated: Qt.quit() }
+    Shortcut { sequence: win.hk.hide_ui; onActivated: win.toggleHideUi() }
+    // Keyboard access to the right-click menu (fixed)
     Shortcut { sequences: ["Menu", "Shift+F10"]; onActivated: contextMenu.popup(win.contentItem, win.width / 2 - 135, win.height / 3) }
-    // VLCx additions (guardrails/04, "VLCx additions")
-    Shortcut { sequence: "Left";  onActivated: win.jump(-10000, "←") }
-    Shortcut { sequence: "Right"; onActivated: win.jump(10000, "→") }
-    Shortcut { sequence: "Ctrl+\\"; onActivated: win.toggleHideUi() }
     Shortcut { sequence: "Ctrl+B"; onActivated: win.act(qsTr("Quick bookmarks — coming soon"), "Ctrl+B") }
 }

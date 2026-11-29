@@ -10,9 +10,9 @@ OpenMediaMenu {
     menuWidth: 270
 
     VMenuSeparator {}
-    VMenuItem { text: qsTr("Keyboard shortcuts (coming soon)"); iconName: "keyboard"; enabled: false }
-    VMenuItem { text: qsTr("Settings (coming soon)"); iconName: "settings"; keyText: "Ctrl+P"; enabled: false }
+    VMenuItem { text: qsTr("Keyboard shortcuts"); iconName: "keyboard"; keyText: Hotkeys.labels.shortcuts; onTriggered: root.app.openShortcuts() }
+    VMenuItem { text: qsTr("Settings"); iconName: "settings"; keyText: Hotkeys.labels.settings; onTriggered: root.app.openSettings("") }
     VMenuItem { text: qsTr("About VLCx"); iconName: "info"; onTriggered: root.app.showAbout() }
     VMenuSeparator {}
-    VMenuItem { text: qsTr("Quit"); iconName: "quit"; keyText: "Ctrl+Q"; onTriggered: Qt.quit() }
+    VMenuItem { text: qsTr("Quit"); iconName: "quit"; keyText: Hotkeys.labels.quit; onTriggered: Qt.quit() }
 }

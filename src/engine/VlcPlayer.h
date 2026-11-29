@@ -89,6 +89,18 @@ class VlcPlayer : public QObject {
     // Subtitle text style. Applying it restarts the engine and keeps position and tracks.
     Q_PROPERTY(QVariantMap subtitleStyle READ subtitleStyle NOTIFY subtitleStyleChanged)
 
+    // ---- Settings (phase 5) ----
+    // libVLC options needing an engine restart (normalisation, subtitle auto-loading…); setting new
+    // ones restarts the engine in place, keeping position and tracks.
+    Q_PROPERTY(QStringList engineOptions READ engineOptions WRITE setEngineOptions NOTIFY engineOptionsChanged)
+    // Options added to every item opened (":network-caching=…").
+    Q_PROPERTY(QStringList mediaOptions READ mediaOptions WRITE setMediaOptions NOTIFY mediaOptionsChanged)
+    Q_PROPERTY(bool autoAdvance READ autoAdvance WRITE setAutoAdvance NOTIFY autoAdvanceChanged)
+    Q_PROPERTY(bool rememberRecent READ rememberRecentEnabled WRITE setRememberRecent NOTIFY rememberRecentChanged)
+    // Log file for the playback engine ("" = no log); level: "errors" | "warnings" | "everything".
+    Q_PROPERTY(QString logFile READ logFile WRITE setLogFile NOTIFY logChanged)
+    Q_PROPERTY(QString logLevel READ logLevel WRITE setLogLevel NOTIFY logChanged)
+
 public:
     explicit VlcPlayer(QObject *parent = nullptr);
     ~VlcPlayer() override;
@@ -165,6 +177,19 @@ public:
     void setDeinterlace(const QString &mode);
     QVariantMap subtitleStyle() const { return m_subStyle; }
 
+    QStringList engineOptions() const { return m_engineOptions; }
+    void setEngineOptions(const QStringList &options);
+    QStringList mediaOptions() const { return m_mediaOptions; }
+    void setMediaOptions(const QStringList &options);
+    bool autoAdvance() const { return m_autoAdvance; }
+    void setAutoAdvance(bool on);
+    bool rememberRecentEnabled() const { return m_rememberRecent; }
+    void setRememberRecent(bool on);
+    QString logFile() const { return m_logFile; }
+    void setLogFile(const QString &path);
+    QString logLevel() const { return m_logLevel; }
+    void setLogLevel(const QString &level);
+
     // Matching rule for preferred languages, exposed for tests: code ("eng"/"en"), or name inside the label.
     static bool languageMatches(const QString &preferred, const QString &trackLanguage, const QString &trackName);
     // libVLC options for a subtitle style map (see setSubtitleStyle), exposed for tests.
@@ -212,6 +237,8 @@ public:
     Q_INVOKABLE bool addSubtitleFile(const QUrl &url);
     // Name of the selected track in a list, for the OSD.
     Q_INVOKABLE QString trackName(const QVariantList &tracks, int id) const;
+    // Audio and video filters in this computer's libVLC (Settings → Extensions): [{ name, label, kind }]
+    Q_INVOKABLE QVariantList availableModules() const;
     // Snapshot of the queue: [{ url, title }]
     Q_INVOKABLE QVariantList queueItems() const;
 
@@ -284,6 +311,11 @@ signals:
     void adjustChanged();
     void deinterlaceChanged();
     void subtitleStyleChanged();
+    void engineOptionsChanged();
+    void mediaOptionsChanged();
+    void autoAdvanceChanged();
+    void rememberRecentChanged();
+    void logChanged();
     // The libVLC instance was replaced (subtitle style). VideoSurface re-attaches on this.
     void engineRestarted();
 
@@ -305,6 +337,8 @@ private:
     void applyAdjust();
     void applyPreferredTracks();
     void applyDelays();
+    void startLog();
+    void cancelRestore();        // new media replaces whatever an engine restart was restoring
     void rememberRecent(const QUrl &url, const QString &name);
     int nextIndex() const;
 
@@ -367,10 +401,18 @@ private:
     QString m_deinterlace;
 
     QVariantMap m_subStyle;
+    QStringList m_engineOptions;
+    QStringList m_mediaOptions;
+    bool m_autoAdvance = true;
+    bool m_rememberRecent = true;
+    QString m_logFile;
+    QString m_logLevel = QStringLiteral("errors");
+    struct LogSink *m_log = nullptr;   // engine log file, written from libVLC threads
     // Restoring after an engine restart
     bool m_restoring = false;
     qint64 m_restoreTime = 0;
     int m_restoreAudio = -1;
     int m_restoreSub = -2;             // -2 = nothing to restore
     bool m_restorePaused = false;
+    int m_restoreIndex = -1;
 };

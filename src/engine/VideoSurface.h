@@ -69,7 +69,7 @@ public:
     // Ratios offered by the menus and the A / C hotkeys, in VLC's order.
     Q_INVOKABLE QStringList ratios() const;
     // Saves the current picture as PNG in `directory` (created if needed). Returns the file path, or "".
-    Q_INVOKABLE QString saveSnapshot(const QString &directory) const;
+    Q_INVOKABLE QString saveSnapshot(const QString &directory, const QString &format = QStringLiteral("png")) const;
 
     // Pure geometry, unit-tested: which part of the source to show and where, for an item of `itemSize`.
     struct Placement { QRectF source; QRectF target; };

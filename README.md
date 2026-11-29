@@ -24,7 +24,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.6.1: player, menus, media sidebar, queue, library, music and network (Linux).** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
+**v0.7.0: player, menus, media sidebar, queue, library, music, network, settings and shortcuts (Linux).** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -58,6 +58,11 @@ The redesign in brief:
   - **Now playing:** a view with big cover art for audio.
   - **On your network:** UPnP/DLNA media servers, Avahi-announced shares and SAP streams. Browse into them, or type an `smb://`, `sftp://`, `nfs://` or `ftp://` address.
   - **Automatic rescans:** the library rescans by itself when files in its folders change.
+
+- **Settings and shortcuts** (phase 5):
+  - **Settings window** (Ctrl+P): VLC's 13 categories in words, basics first and *Advanced options* below, an ⓘ on every setting, search across all pages, and reset per page. Covers Dark/Light/System themes, nine accent colours, jump lengths, the mouse wheel, resume behaviour, buffers, subtitle-file matching, snapshots, a diagnostics log and more.
+  - **Privacy:** switch off watch history and recent media; clear history, recents and thumbnails.
+  - **Keyboard shortcuts** (F1): every key can be changed. Conflicts are shown, not silently taken, and *Reset all* restores VLC's keys. Menus and tooltips show your keys.
 
 Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 
@@ -151,7 +156,7 @@ ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440
 
 ### Keyboard
 
-VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#hotkeys-vlc-defaults-are-the-contract)):
+VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#hotkeys-vlc-defaults-are-the-contract)). Change any of them in the Keyboard shortcuts dialog (F1); these are the defaults:
 
 | Key | Action |
 |---|---|
@@ -177,6 +182,8 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 | Ctrl+R / Ctrl+S | Convert / stream |
 | Ctrl+E | Media sidebar (VLC's Adjustments and Effects) |
 | Ctrl+L | Library |
+| Ctrl+P | Settings (VLC's Preferences) |
+| F1 | Keyboard shortcuts |
 | Ctrl+Q | Quit |
 
 ### Developer options
@@ -205,10 +212,11 @@ src/engine/   libVLC adapters: VlcPlayer (playback, queue, events, tags), VideoS
               MediaConverter (convert / stream), NetworkBrowser (discovery, browsing)
 src/          main.cpp, AppUtils (clipboard, capture devices, paths)
 src/presets/  PresetStore (presets.json, folder links)
+src/settings/ AppSettings (schema, values, libVLC options), Hotkeys (remappable keys)
 src/library/  Library (SQLite: folders, media, history, playlists, streams, pins), Thumbnailer (libVLC frame grabs)
 src/models/   QueueModel
 src/util/     small pure helpers (unit-tested)
-qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/, library/, queue/
+qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/, library/, queue/, settings/
 tests/        QtTest suites run by ctest
 guardrails/   the rules every change must follow
 docs/         redesign brief and design notes
@@ -225,7 +233,7 @@ assets/       Figma reference exports (CC BY 4.0), not shipped
 | 3 ✓ | Media sidebar (Playback, Video, Audio, Subtitles) and per-show presets | §5 |
 | 4 ✓ | Queue panel, library (SQLite), Home and continue watching | §6 |
 | 4b ✓ | Music by album / artist / genre, network discovery (UPnP, SMB), library file watching | §6 |
-| 5 | Settings window (12 categories), hotkeys dialog, accent and theme | §9 |
+| 5 ✓ | Settings window (13 categories), keyboard-shortcuts dialog, accent and theme, privacy switches | §9 |
 | 6 | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |
 | 7 | libVLC 4 GPU render path; Flatpak and AppImage; Windows and macOS | — |
 

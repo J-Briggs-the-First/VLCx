@@ -284,6 +284,14 @@ bool Library::addRoot(const QUrl &folder, const QString &kind)
 
 void Library::updateWatches(const QStringList &folders)
 {
+    m_lastWatchFolders = folders;
+    if (!m_watchEnabled) {
+        if (!m_watcher.directories().isEmpty()) {
+            m_watcher.removePaths(m_watcher.directories());
+            emit watchingChanged();
+        }
+        return;
+    }
     // inotify watches are a shared system resource: cap them, and rely on manual rescans beyond that.
     constexpr int kMaxWatches = 4000;
     QStringList rootPaths;
@@ -851,6 +859,8 @@ void Library::onMediaChanged()
 
 void Library::startedPlaying(const QUrl &url, const QString &title)
 {
+    if (!m_historyEnabled)
+        return;
     QSqlQuery q(QSqlDatabase::database(m_connection));
     q.prepare(QStringLiteral("INSERT INTO history (url, title, play_count, last_played) VALUES (:u, :title, 1, :t) "
                              "ON CONFLICT(url) DO UPDATE SET play_count = play_count + 1, last_played = :t, title = :title"));
@@ -874,7 +884,7 @@ void Library::onTimeChanged()
 
 void Library::onEndReached()
 {
-    if (m_trackedUrl.isEmpty())
+    if (!m_historyEnabled || m_trackedUrl.isEmpty())
         return;
     QSqlQuery q(QSqlDatabase::database(m_connection));
     q.prepare(QStringLiteral("UPDATE history SET watched = 1, position_ms = 0, duration_ms = MAX(duration_ms, :d), "
@@ -889,7 +899,7 @@ void Library::onEndReached()
 
 void Library::saveProgress(bool final)
 {
-    if (m_trackedUrl.isEmpty() || m_trackedTime < kMinTrackMs || m_trackedLength <= 0)
+    if (!m_historyEnabled || m_trackedUrl.isEmpty() || m_trackedTime < kMinTrackMs || m_trackedLength <= 0)
         return; // barely started, finished, or live: keep what is stored
     const bool watched = m_trackedTime >= qint64(m_trackedLength * kWatchedRatio);
     QSqlQuery q(QSqlDatabase::database(m_connection));
@@ -1148,6 +1158,8 @@ QString Library::thumbnail(const QString &path)
     const QString out = QDir(m_thumbDir).filePath(QString::fromLatin1(id) + QStringLiteral(".jpg"));
     if (kind == QLatin1String("video") && QFileInfo::exists(out))
         return out;
+    if (!m_thumbnailsEnabled && kind == QLatin1String("video"))
+        return {};                         // Settings → Library → Make thumbnails is off
     if (!m_thumbRequested.contains(path)) {
         m_thumbRequested.insert(path);
         m_thumbnailer->request(path, kind, out);
@@ -1313,4 +1325,47 @@ QVariantList Library::browseMusic(const QString &location, const QString &sort, 
         return naturalLess(a.value(QStringLiteral("name")).toString(), b.value(QStringLiteral("name")).toString());
     });
     return groups + songs;
+}
+
+// ---- Settings ------------------------------------------------------------------------------------
+
+void Library::setHistoryEnabled(bool on)
+{
+    if (on == m_historyEnabled)
+        return;
+    if (!on)
+        saveProgress(true);   // keep what was there up to now; record nothing new
+    m_historyEnabled = on;
+    emit optionsChanged();
+}
+
+void Library::setThumbnailsEnabled(bool on)
+{
+    if (on == m_thumbnailsEnabled)
+        return;
+    m_thumbnailsEnabled = on;
+    emit optionsChanged();
+    bump();
+}
+
+void Library::setWatchEnabled(bool on)
+{
+    if (on == m_watchEnabled)
+        return;
+    m_watchEnabled = on;
+    emit optionsChanged();
+    updateWatches(m_lastWatchFolders);
+}
+
+int Library::clearThumbnails()
+{
+    int removed = 0;
+    QDir dir(m_thumbDir);
+    for (const QString &f : dir.entryList({ QStringLiteral("*.jpg") }, QDir::Files))
+        if (dir.remove(f))
+            ++removed;
+    QSqlQuery(QSqlDatabase::database(m_connection)).exec(QStringLiteral("UPDATE media SET thumb = '' WHERE kind = 'video'"));
+    m_thumbRequested.clear();
+    bump();
+    return removed;
 }

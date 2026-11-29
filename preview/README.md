@@ -1,8 +1,8 @@
-# VLCx: progress preview (v0.6.1)
+# VLCx: progress preview (v0.7.0)
 
 These screenshots were taken from the real app by [`tools/ui-check.sh`](../tools/ui-check.sh). The script builds a demo library (a show with eight episodes, a film, two music albums and a clip with two audio and two subtitle tracks), then drives VLCx on a virtual X11 display with real keyboard and mouse input: clicks, right-clicks, hover, drags and hotkeys. It checks the app's state after each step and saves a screenshot.
 
-**Result: 41 of 41 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
+**Result: 58 of 58 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
 
 To run it yourself:
 
@@ -29,6 +29,8 @@ The script never touches your own settings, library or speakers. The design refe
 | Library | Ctrl+L opens it. Videos → Shows → The Wand → S01 shows the season grid, with watched episodes dimmed and progress lines. Clicking E05 plays it **and queues the whole season (8 items)**. |
 | Compact library | Clicking the show name at the top opens the season beside the video. |
 | Music | A song with embedded art opens the now-playing view (cover, title, artist, album, genre, year). Music → Albums shows cover art. The Network page opens. |
+| Settings | Ctrl+P opens the Settings window on General. Clicking *Light* switches the whole app to the light theme and the blue swatch changes the accent. Clicking *Controls* changes the page, *Advanced options* opens, and typing "subtitle" in the search finds the settings on every page. Esc closes it. |
+| Shortcuts | F1 opens the Keyboard shortcuts dialog. Searching "mute", clicking Mute's key and pressing U remaps it. Pressing S (used by Stop) shows the conflict bar instead of taking it. After closing the dialog, **U mutes** and the menus show U; resetting brings back M. |
 
 ### 🟡 Built and covered by automated tests, but not checked against real hardware or services here
 
@@ -42,7 +44,6 @@ The script never touches your own settings, library or speakers. The design refe
 
 | Phase | Scope |
 |---|---|
-| 5 | Settings window (12 categories, basics then Advanced, ⓘ help, accent colour and Dark/Light/System), keyboard-shortcuts dialog, privacy switches |
 | 6 | Seek-bar thumbnails, subtitle timeline (drag to sync), audio waveform, quick bookmarks (Ctrl+B) and chapters |
 | 7 | libVLC 4 (zero-copy GPU video, **recording**), Flatpak/AppImage, Windows/macOS |
 | Later | Onboarding, drag-and-drop layout editor and profiles (brief §10) |
@@ -53,6 +54,8 @@ The script never touches your own settings, library or speakers. The design refe
 
 1. **Opening a file left the library in front.** If the library was open and you opened something any other way (Ctrl+O, a drop, the Network dialog, the command line), it kept covering the video. It now closes whenever new media is opened, but not when an episode simply advances while you browse.
 2. **Esc didn't close the track popup.** Qt Quick pauses window shortcuts while a popup is open, and the popup never had keyboard focus. It now takes focus, so Esc closes it, and B and the other keys work again afterwards.
+3. **Settings controls sat right after their labels** instead of lining up on the right as in `Settings - global.png`, and a three-way choice with long names was cut off ("Show an empty…"). Controls now align right, and long choices use a dropdown.
+4. **The light theme's selected items were unreadable:** chips, switches and swatches used a near-black shade of the accent. On light they now use a pale tint.
 
 ---
 
@@ -96,3 +99,11 @@ The script never touches your own settings, library or speakers. The design refe
 |---|---|
 | ![Now playing](screens/23-now-playing.jpg) **Now playing:** cover art from the file's tags | ![Albums](screens/24-library-music-albums.jpg) **Music → Albums** |
 | ![Network](screens/25-library-network.jpg) **Network:** servers on your network, browse an address, saved streams | |
+
+### Settings and keyboard shortcuts
+
+| | |
+|---|---|
+| ![Settings](screens/26-settings-general.jpg) **Settings** (Ctrl+P), compare `Settings - global.png`: categories on the left, basics first, ⓘ on every setting | ![Light theme](screens/27-settings-light-blue.jpg) **Light** theme with the **blue** accent |
+| ![Search](screens/28-settings-search.jpg) **Search** across every page; each result names its page and section | ![Player light](screens/29-player-light.jpg) The player in the light theme |
+| ![Shortcut conflict](screens/30-shortcut-conflict.jpg) **Keyboard shortcuts** (F1): taking a key that is already used asks first | |

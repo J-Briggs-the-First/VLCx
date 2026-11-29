@@ -404,6 +404,47 @@ private slots:
         QVERIFY(net.servers().isEmpty());
     }
 
+    void settingsSwitches()
+    {
+        VlcPlayer player;
+        Library lib;
+        setUp(lib, "switches");
+        lib.setPlayer(&player);
+
+        // History off: playing records nothing.
+        lib.setHistoryEnabled(false);
+        player.openUrls({ QUrl::fromLocalFile(m_ep2) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        player.openUrls({ QUrl::fromLocalFile(m_ep10) });
+        QTest::qWait(300);
+        QVERIFY(lib.history().isEmpty());
+        lib.setHistoryEnabled(true);
+        player.openUrls({ QUrl::fromLocalFile(m_ep2) });
+        QCOMPARE(lib.history().size(), 1);
+        player.stop();
+
+        // Thumbnails off: none are made; back on, and cleared.
+        lib.addRoot(QUrl::fromLocalFile(m_shows), "video");
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.scanning(), 10000);
+        lib.setThumbnailsEnabled(false);
+        QSignalSpy ready(&lib, &Library::thumbnailReady);
+        QCOMPARE(lib.thumbnail(m_ep10), QString());
+        QTest::qWait(2000);
+        QCOMPARE(ready.count(), 0);
+        lib.setThumbnailsEnabled(true);
+        lib.thumbnail(m_ep10);
+        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 15000);
+        QCOMPARE(lib.clearThumbnails(), 1);
+        QCOMPARE(lib.thumbnail(m_ep10), QString());               // made again when asked
+
+        // Watching off and on.
+        QVERIFY(lib.watching());
+        lib.setWatchEnabled(false);
+        QVERIFY(!lib.watching());
+        lib.setWatchEnabled(true);
+        QVERIFY(lib.watching());
+    }
+
     void queueEditing()
     {
         VlcPlayer player;

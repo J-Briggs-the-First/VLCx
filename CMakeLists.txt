@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.6.1
+    VERSION 0.7.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -37,6 +37,8 @@ qt_add_qml_module(vlcx
         src/AppUtils.h src/AppUtils.cpp
         src/presets/PresetStore.h src/presets/PresetStore.cpp
         src/models/QueueModel.h src/models/QueueModel.cpp
+        src/settings/AppSettings.h src/settings/AppSettings.cpp
+        src/settings/Hotkeys.h src/settings/Hotkeys.cpp
         src/library/Library.h src/library/Library.cpp
         src/library/Thumbnailer.h src/library/Thumbnailer.cpp
         src/util/TimeFormat.h
@@ -99,10 +101,13 @@ qt_add_qml_module(vlcx
         qml/library/FolderPanel.qml
         qml/dialogs/NewPlaylistDialog.qml
         qml/controls/NowPlaying.qml
+        qml/settings/SettingRow.qml
+        qml/settings/SettingsWindow.qml
+        qml/settings/ShortcutsDialog.qml
 )
 
 target_compile_definitions(vlcx PRIVATE VLCX_VERSION="${PROJECT_VERSION}")
-target_include_directories(vlcx PRIVATE src src/engine src/presets src/models src/library)
+target_include_directories(vlcx PRIVATE src src/engine src/presets src/models src/library src/settings)
 target_link_libraries(vlcx PRIVATE
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Test
     PkgConfig::LIBVLC

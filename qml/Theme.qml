@@ -29,7 +29,9 @@ QtObject {
     readonly property color textMuted:  dark ? "#717171" : "#6A6A6A"
     readonly property color handle:     dark ? "#AFAFAF" : "#3A3A3A"
     readonly property color accent:     accents[accentName]
-    readonly property color accentSoft: Qt.darker(accent, 3.8)
+    // Selected rows, chips and switches: a deep shade on dark, a pale tint on light (text stays readable).
+    readonly property color accentSoft: softOf(accent)
+    function softOf(c) { return dark ? Qt.darker(c, 3.8) : Qt.tint(c, "#BFFFFFFF") }
 
     // Shape
     readonly property int radiusSm: 4
@@ -53,5 +55,5 @@ QtObject {
     // Motion
     readonly property int fadeIn: 120
     readonly property int fadeOut: 200
-    readonly property int hideDelay: 2000
+    property int hideDelay: 2000    // Settings → Interface → Hide the controls after
 }

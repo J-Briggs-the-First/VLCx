@@ -22,6 +22,8 @@ set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/AppUtils.h ${PROJECT_SOURCE_DIR}/src/AppUtils.cpp
     ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.h ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.cpp
     ${PROJECT_SOURCE_DIR}/src/models/QueueModel.h ${PROJECT_SOURCE_DIR}/src/models/QueueModel.cpp
+    ${PROJECT_SOURCE_DIR}/src/settings/AppSettings.h ${PROJECT_SOURCE_DIR}/src/settings/AppSettings.cpp
+    ${PROJECT_SOURCE_DIR}/src/settings/Hotkeys.h ${PROJECT_SOURCE_DIR}/src/settings/Hotkeys.cpp
     ${PROJECT_SOURCE_DIR}/src/library/Library.h ${PROJECT_SOURCE_DIR}/src/library/Library.cpp
     ${PROJECT_SOURCE_DIR}/src/library/Thumbnailer.h ${PROJECT_SOURCE_DIR}/src/library/Thumbnailer.cpp
 )

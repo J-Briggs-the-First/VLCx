@@ -5,9 +5,12 @@
 #include "engine/VideoSurface.h"
 #include "engine/VlcPlayer.h"
 #include "presets/PresetStore.h"
+#include "settings/AppSettings.h"
+#include "settings/Hotkeys.h"
 
 #include <QTemporaryDir>
 
+#include <QSignalSpy>
 #include <QtTest>
 
 using P = VideoSurface::Placement;
@@ -185,6 +188,145 @@ private slots:
         QCOMPARE(reloaded.presetForUrl(episode), QStringLiteral("Anime"));
         reloaded.unassignFolder(episode);
         QCOMPARE(reloaded.presetForUrl(episode), QString());
+    }
+
+    void settingsSchema()
+    {
+        QTemporaryDir dir;
+        AppSettings s;
+        s.setStorage(dir.filePath("s.ini"));
+        // The 13 categories of "Settings - global.png" (12 + Extensions), each with something in it.
+        const QVariantList cats = s.categories();
+        QCOMPARE(cats.size(), 13);
+        int total = 0;
+        for (const QVariant &c : cats) {
+            const QVariantList list = s.settings(c.toMap().value("id").toString());
+            QVERIFY2(!list.isEmpty(), qPrintable(c.toMap().value("id").toString()));
+            for (const QVariant &v : list) {
+                const QVariantMap e = v.toMap();
+                ++total;
+                // Brief §9: every setting explains itself, and choices are words, not codes.
+                QVERIFY2(!e.value("label").toString().isEmpty(), qPrintable(e.value("key").toString()));
+                QVERIFY2(e.value("description").toString().size() > 10, qPrintable(e.value("key").toString()));
+                for (const QVariant &ch : e.value("choices").toList()) {
+                    bool numeric = false;
+                    ch.toMap().value("label").toString().toInt(&numeric);
+                    QVERIFY2(!numeric, qPrintable(e.value("key").toString()));
+                }
+            }
+        }
+        QVERIFY(total >= 40);
+    }
+
+    void settingsValues()
+    {
+        QTemporaryDir dir;
+        const QString ini = dir.filePath("s.ini");
+        AppSettings s;
+        s.setStorage(ini);
+        QCOMPARE(s.value("general_theme").toString(), QStringLiteral("dark"));
+        QCOMPARE(s.values()->value("interface_hideDelay").toInt(), 2);
+        QSignalSpy changed(&s, &AppSettings::changed);
+        QVERIFY(s.set("general_theme", "light"));
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(!s.set("general_theme", "purple"));          // not a listed choice
+        QVERIFY(!s.set("interface_hideDelay", 60));           // out of range
+        QVERIFY(!s.set("interface_hideDelay", "soon"));       // not a number
+        QVERIFY(!s.set("nope", 1));
+        QVERIFY(!s.set("privacy_clearHistory", true));        // actions aren't values
+        QVERIFY(s.set("interface_hideDelay", "5"));
+        QVERIFY(s.set("interface_osd", false));
+        QVERIFY(s.set("audio_language", "  fre  "));
+
+        AppSettings reloaded;                                 // persisted
+        reloaded.setStorage(ini);
+        QCOMPARE(reloaded.value("general_theme").toString(), QStringLiteral("light"));
+        QCOMPARE(reloaded.value("interface_hideDelay").toInt(), 5);
+        QCOMPARE(reloaded.value("interface_osd").toBool(), false);
+        QCOMPARE(reloaded.value("audio_language").toString(), QStringLiteral("fre"));
+        reloaded.reset("general_theme");
+        QCOMPARE(reloaded.value("general_theme").toString(), QStringLiteral("dark"));
+        reloaded.resetCategory("interface");
+        QCOMPARE(reloaded.value("interface_hideDelay").toInt(), 2);
+        QCOMPARE(reloaded.value("interface_osd").toBool(), true);
+    }
+
+    void settingsEngineMapping()
+    {
+        QTemporaryDir dir;
+        AppSettings s;
+        s.setStorage(dir.filePath("s.ini"));
+        QVERIFY(s.engineArguments().isEmpty());               // VLC's defaults need no options
+        QVERIFY(s.mediaOptions().isEmpty());
+        QSignalSpy engine(&s, &AppSettings::engineArgumentsChanged);
+        s.set("audio_normalize", true);
+        QVERIFY(s.engineArguments().contains("--audio-filter=normvol"));
+        QCOMPARE(engine.count(), 1);
+        s.set("subtitles_autoload", "exact");
+        QVERIFY(s.engineArguments().contains("--sub-autodetect-fuzzy=4"));
+        s.set("subtitles_autoload", "off");
+        QVERIFY(s.engineArguments().contains("--no-sub-autodetect-file"));
+        s.set("performance_dropLate", false);
+        QVERIFY(s.engineArguments().contains("--no-drop-late-frames"));
+        s.set("network_caching", 3000);
+        QCOMPARE(s.mediaOptions(), QStringList { ":network-caching=3000" });
+        s.set("interface_osd", false);                        // not an engine option
+        QCOMPARE(engine.count(), 4);
+    }
+
+    void settingsSearch()
+    {
+        QTemporaryDir dir;
+        AppSettings s;
+        s.setStorage(dir.filePath("s.ini"));
+        auto keys = [&](const QString &q) {
+            QStringList out;
+            for (const QVariant &v : s.search(q))
+                out << v.toMap().value("key").toString();
+            return out;
+        };
+        QVERIFY(keys("subtitle files").contains("subtitles_autoload"));
+        QVERIFY(keys("whispers").contains("audio_normalize"));       // description words
+        QVERIFY(keys("yadif").contains("video_deinterlace"));        // choice labels
+        QCOMPARE(s.search("whispers").first().toMap().value("categoryLabel").toString(), QStringLiteral("Audio"));
+        QVERIFY(keys("").isEmpty());
+        QVERIFY(keys("zzzz nothing").isEmpty());
+    }
+
+    void hotkeys()
+    {
+        QTemporaryDir dir;
+        const QString ini = dir.filePath("h.ini");
+        Hotkeys h;
+        h.setStorage(ini);
+        // VLC's defaults (guardrails/04).
+        QCOMPARE(h.keys()->value("play_pause").toString(), QStringLiteral("Space"));
+        QCOMPARE(h.keys()->value("vol_up").toString(), QStringLiteral("Ctrl+Up"));
+        QCOMPARE(h.keys()->value("hide_ui").toString(), QStringLiteral("Ctrl+\\"));
+        QCOMPARE(h.keys()->value("jump_long_back").toString(), QStringLiteral("Ctrl+Alt+Left"));
+        QCOMPARE(h.label("vol-up"), QStringLiteral("Ctrl+↑"));
+        QVERIFY(h.actions().size() >= 40);
+
+        // A taken key is reported, not stolen.
+        QCOMPARE(h.trySet("vol-mute", "B"), QStringLiteral("audio-track"));
+        QCOMPARE(h.keys()->value("vol_mute").toString(), QStringLiteral("M"));
+        QCOMPARE(h.trySet("vol-mute", "U"), QString());
+        QCOMPARE(h.keys()->value("vol_mute").toString(), QStringLiteral("U"));
+        h.assign("vol-mute", "B");                            // take it over: B leaves "next audio track"
+        QCOMPARE(h.keys()->value("vol_mute").toString(), QStringLiteral("B"));
+        QCOMPARE(h.keys()->value("audio_track").toString(), QString());
+
+        Hotkeys reloaded;
+        reloaded.setStorage(ini);
+        QCOMPARE(reloaded.keys()->value("vol_mute").toString(), QStringLiteral("B"));
+        QCOMPARE(reloaded.keys()->value("audio_track").toString(), QString());
+        reloaded.resetAll();
+        QCOMPARE(reloaded.keys()->value("audio_track").toString(), QStringLiteral("B"));
+        QCOMPARE(reloaded.keys()->value("vol_mute").toString(), QStringLiteral("M"));
+
+        QCOMPARE(Hotkeys::sequenceFor(Qt::Key_U, Qt::ControlModifier), QStringLiteral("Ctrl+U"));
+        QCOMPARE(Hotkeys::sequenceFor(Qt::Key_Right, Qt::ShiftModifier | Qt::KeypadModifier), QStringLiteral("Shift+Right"));
+        QCOMPARE(Hotkeys::sequenceFor(Qt::Key_Control, Qt::ControlModifier), QString());
     }
 
     void mediaFiles()

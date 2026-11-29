@@ -28,7 +28,7 @@ VLCx may add features VLC lacks, but each one has to pass this gate. The aim is 
 | 11 | Subtitle **timeline** for drag-to-sync | §5 | |
 | 12 | Audio **waveform** seek bar (music) | §5 | |
 | 13 | Sleep timer, reverse playback | §5 | Sleep timer **done**. Reverse is shown disabled: libVLC 3 can't do it for most formats. |
-| 14 | Settings rebuild (12 categories, basics then Advanced, ⓘ on everything, accent picker) | §9 | |
+| 14 | Settings rebuild (12 categories, basics then Advanced, ⓘ on everything, accent picker) | §9 | **Done (0.7.0)**, with a remappable shortcuts dialog. |
 | 15 | Separate Open, Convert and Stream dialogs | §7 | **Done (0.3.0).** |
 | 16 | Onboarding (theme and shortcuts), drag-and-drop layout editor, profiles | §10 | Last: lowest demand |
 

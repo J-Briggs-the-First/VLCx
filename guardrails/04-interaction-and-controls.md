@@ -29,6 +29,12 @@
 
 VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -H` (or Tools → Preferences → Hotkeys) before changing anything.
 
+**Remapping (0.7.0).** Users can change any key in the Keyboard shortcuts dialog (F1). The defaults below are what *Reset all to VLC's keys* restores, and they live in one place: `kActions` in `src/settings/Hotkeys.cpp`. Rules:
+
+- QML never hard-codes a remappable key: `Shortcut { sequence: Hotkeys.keys.<id> }`, and menus and tooltips show `Hotkeys.labels.<id>`. Only Esc, Menu/Shift+F10 and Ctrl+B are fixed.
+- A key that is already used is never taken silently: the dialog names the action that has it and asks.
+- A new action gets a `kActions` row (id, group, label, VLC default or empty).
+
 | Action | Key | Skeleton |
 |---|---|---|
 | Play / pause | Space | ✓ |
@@ -56,6 +62,8 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Right-click menu from the keyboard | Menu key, Shift+F10 | ✓ |
 | Media sidebar (Adjustments and Effects) | Ctrl+E | ✓ |
 | Library (VLC: Media Library / Playlist) | Ctrl+L | ✓ |
+| Settings (VLC: Preferences) | Ctrl+P | ✓ |
+| Keyboard shortcuts | F1 | ✓ (VLC: Help) |
 | Quit | Ctrl+Q | ✓ |
 
 **VLCx additions.** Each one is justified in the brief and must not shadow a VLC default:
@@ -103,7 +111,7 @@ Play · Stop · Previous · Next · Record · Hide UI · Playback ▸ · Video �
 - **Video:** fullscreen, video track, aspect ratio, crop, fill window, snapshot.
 - **Audio:** track, output device, stereo mode, mute, volume.
 - **Subtitle:** track, add file, delay ±50 ms, reset.
-- **More settings:** track panel; keyboard shortcuts and settings (later phases).
+- **More settings:** track panel, keyboard shortcuts, settings.
 - **Playlist:** no loop, loop all, loop one, shuffle.
 - **Open media:** the same list as the "⋯" menu.
 
@@ -120,4 +128,5 @@ Each former tab of VLC's *Open Media* window is its own small dialog: network, c
 - [ ] Every action you added can be done by keyboard alone.
 - [ ] No VLC default hotkey is rebound, except the documented Ctrl+B deviation.
 - [ ] The OSD names the shortcut for every new hotkey.
+- [ ] New keys go through `Hotkeys` (a `kActions` row), never a literal `sequence:`.
 - [ ] Bars still auto-hide during playback and never cover the video while hidden.
