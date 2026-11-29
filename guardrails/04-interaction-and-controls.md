@@ -14,7 +14,7 @@
 ```
 
 - **Left:** previous, **play** (wider rounded rectangle), next.
-- **Middle:** current time, a **thick** seek bar, total length.
+- **Middle:** current time, a **thick** seek bar, total length. Pointing at the bar shows a card with a picture of that moment, its time and its chapter (or the bookmark under the pointer). Chapters are small gaps in the bar and bookmarks are accent ticks above it. With the sound waveform on (Settings → Interface → Seek bar; for music or for everything), the bar grows from 12 to 22 px.
 - **Right:** cone volume, then audio, subtitles, settings, queue. Fullscreen stays reachable from the top-right and from F or a double-click.
 - Do not add an icon to the bar unless most users need it. Everything else goes in the right-click menu, the "⋯" menu or the sidebar ([`06`](06-new-features-gate.md)).
 
@@ -31,7 +31,7 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 
 **Remapping (0.7.0).** Users can change any key in the Keyboard shortcuts dialog (F1). The defaults below are what *Reset all to VLC's keys* restores, and they live in one place: `kActions` in `src/settings/Hotkeys.cpp`. Rules:
 
-- QML never hard-codes a remappable key: `Shortcut { sequence: Hotkeys.keys.<id> }`, and menus and tooltips show `Hotkeys.labels.<id>`. Only Esc, Menu/Shift+F10 and Ctrl+B are fixed.
+- QML never hard-codes a remappable key: `Shortcut { sequence: Hotkeys.keys.<id> }`, and menus and tooltips show `Hotkeys.labels.<id>`. Only Esc and Menu/Shift+F10 are fixed.
 - A key that is already used is never taken silently: the dialog names the action that has it and asks.
 - A new action gets a `kActions` row (id, group, label, VLC default or empty).
 
@@ -55,6 +55,7 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Zoom | Z | planned |
 | Next frame | E | planned |
 | Snapshot | Shift+S | ✓ |
+| Next / previous chapter | Shift+N / Shift+P | ✓ |
 | Record | Shift+R | blocked (libVLC 4) |
 | Loop mode / random | L / R | ✓ |
 | Open file / folder / network / capture / clipboard | Ctrl+O / Ctrl+F / Ctrl+N / Ctrl+C / Ctrl+V | ✓ |
@@ -126,7 +127,7 @@ Each former tab of VLC's *Open Media* window is its own small dialog: network, c
 ## Check before merge
 
 - [ ] Every action you added can be done by keyboard alone.
-- [ ] No VLC default hotkey is rebound, except the documented Ctrl+B deviation.
+- [ ] No VLC default hotkey is rebound, except the documented Ctrl+B deviation (remappable like every other key).
 - [ ] The OSD names the shortcut for every new hotkey.
 - [ ] New keys go through `Hotkeys` (a `kActions` row), never a literal `sequence:`.
 - [ ] Bars still auto-hide during playback and never cover the video while hidden.

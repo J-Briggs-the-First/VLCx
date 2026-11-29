@@ -14,7 +14,7 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Open folder / network / capture / clipboard / recent | "⋯" and right-click → Open media; Ctrl+F/N/C/V | §7 | done |
 | Open disc (DVD, Blu-ray, audio CD) | "⋯" → Open media → Disc | §7 | planned |
 | Play/Pause, Stop, Prev/Next | Control bar (left), right-click menu, hotkeys | §2 | done |
-| Seek bar with time and length | Thick seek bar in the bottom row | §2 | done |
+| Seek bar with time and length | Thick seek bar in the bottom row; pictures, chapter names and bookmarks on hover; optional sound waveform | §2 | done (pictures and waveform 0.8.0) |
 | Jumps (3 s / 10 s / 1 min / 5 min) | Hotkeys | §2 | done |
 | Volume and mute | Cone volume, Ctrl+↑/↓, M | §2 | done |
 | Fullscreen | Top bar, right (as in `Player.png`), F, double-click | §2 | done |
@@ -34,7 +34,7 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 |---|---|---|---|
 | Subtitle track select / cycle (V) | Subtitle button → track popup; V | §3 | done |
 | Add subtitle file | Track popup → Add subtitle file… (folder/playlist scope and OpenSubtitles later) | §4 | partial (this file only) |
-| Subtitle delay, speed, duration | Sidebar → Subtitles (±10 s slider + exact value), track popup, G/H | §5 | partial: speed and duration factor can't be changed during playback in libVLC 3 |
+| Subtitle delay, speed, duration | Sidebar → Subtitles (±10 s slider + exact value, **timeline** to drag lines over the sound, "This line starts now"), track popup, G/H | §5 | partial: speed and duration factor can't be changed during playback in libVLC 3; the timeline needs a subtitle file |
 | Subtitle font, size (relative or precise px), colours, outline, bold, background, position | Sidebar → Subtitles → Appearance (Apply restarts the engine in place) | §5 | done |
 | Default subtitle / audio language | Sidebar → Subtitles / Audio → Preferred language; saved in presets | §5 | done |
 | Presets per show | Sidebar → preset bar; tied to a folder and its sub-folders | §5 | done |
@@ -66,8 +66,8 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Saved network streams (incl. M3U channel lists) | Library → Network | §6 | done |
 | Network discovery (UPnP/DLNA, Avahi/mDNS, SAP) and browsing | Library → Network → On your network; address box for smb:// sftp:// nfs:// ftp:// | §6 | done (SMB playback needs the optional `vlc-plugin-samba`) |
 | Library follows changes on disk | Watches library folders, rescans after changes | §6 | done |
-| Bookmarks (Ctrl+B dialog) | Sidebar → Bookmarks; Ctrl+B adds one instantly | §8 | planned |
-| Chapters / titles | Sidebar → Bookmarks & chapters | §8 | planned |
+| Bookmarks (Ctrl+B dialog) | Ctrl+B adds one instantly; Sidebar → Playback → Bookmarks and chapters (jump, rename, remove); right-click → Playback → Bookmarks; ticks on the seek bar | §8 | done (0.8.0) |
+| Chapters / titles | Chapters: Sidebar → Playback, right-click → Playback → Chapter, Shift+N / Shift+P, gaps on the seek bar. Titles (DVD) later | §8 | chapters done (0.8.0); titles planned |
 | Media information / codec info | Sidebar → Playback → Media information | §5 | done |
 
 ## System

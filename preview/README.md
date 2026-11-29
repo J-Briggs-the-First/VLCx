@@ -1,8 +1,8 @@
-# VLCx: progress preview (v0.7.0)
+# VLCx: progress preview (v0.8.0)
 
 These screenshots were taken from the real app by [`tools/ui-check.sh`](../tools/ui-check.sh). The script builds a demo library (a show with eight episodes, a film, two music albums and a clip with two audio and two subtitle tracks), then drives VLCx on a virtual X11 display with real keyboard and mouse input: clicks, right-clicks, hover, drags and hotkeys. It checks the app's state after each step and saves a screenshot.
 
-**Result: 58 of 58 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
+**Result: 76 of 76 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
 
 To run it yourself:
 
@@ -30,6 +30,8 @@ The script never touches your own settings, library or speakers. The design refe
 | Compact library | Clicking the show name at the top opens the season beside the video. |
 | Music | A song with embedded art opens the now-playing view (cover, title, artist, album, genre, year). Music → Albums shows cover art. The Network page opens. |
 | Settings | Ctrl+P opens the Settings window on General. Clicking *Light* switches the whole app to the light theme and the blue swatch changes the accent. Clicking *Controls* changes the page, *Advanced options* opens, and typing "subtitle" in the search finds the settings on every page. Esc closes it. |
+| Bookmarks and chapters | Ctrl+B adds "Bookmark 1" at 0:03 and it shows as a tick on the seek bar. Pointing at the seek bar shows a picture of that moment with its time and chapter ("The redesign"); clicking there seeks into that chapter. Shift+N and Shift+P move between chapters. Sidebar → Playback lists the three chapters and the bookmark; clicking the bookmark jumps back to 0:03. |
+| Subtitle timeline and waveform | Sidebar → Subtitles shows the subtitle file's lines over the sound (the demo's sound comes in bursts exactly where the lines are). Dragging the strip 100 px to the right delays every line by about 2.6 s. A music track shows its waveform on the seek bar. |
 | Shortcuts | F1 opens the Keyboard shortcuts dialog. Searching "mute", clicking Mute's key and pressing U remaps it. Pressing S (used by Stop) shows the conflict bar instead of taking it. After closing the dialog, **U mutes** and the menus show U; resetting brings back M. |
 
 ### 🟡 Built and covered by automated tests, but not checked against real hardware or services here
@@ -38,13 +40,14 @@ The script never touches your own settings, library or speakers. The design refe
 - **Webcam** capture (none attached) and **streaming to another device** on the LAN. The stream was only read back locally.
 - **Sound output:** the check runs with sound off. Device switching was tested against this machine's real PulseAudio outputs.
 - **Dropping files from a file manager** and the **system file and folder pickers** (they open outside the app window).
+- **Subtitle timeline for subtitles inside the video file** (MKV tracks): libVLC 3 can't list their lines, so the timeline works with subtitle files only.
+- **Seek-bar pictures on long or high-resolution files**: checked on short 720p clips; a two-hour film takes a while to fill in (the spot under the pointer goes first).
 - **Wayland**, and **4K playback** performance (each frame is copied once on the CPU with libVLC 3).
 
 ### ⬜ Not built yet (next phases)
 
 | Phase | Scope |
 |---|---|
-| 6 | Seek-bar thumbnails, subtitle timeline (drag to sync), audio waveform, quick bookmarks (Ctrl+B) and chapters |
 | 7 | libVLC 4 (zero-copy GPU video, **recording**), Flatpak/AppImage, Windows/macOS |
 | Later | Onboarding, drag-and-drop layout editor and profiles (brief §10) |
 
@@ -56,6 +59,7 @@ The script never touches your own settings, library or speakers. The design refe
 2. **Esc didn't close the track popup.** Qt Quick pauses window shortcuts while a popup is open, and the popup never had keyboard focus. It now takes focus, so Esc closes it, and B and the other keys work again afterwards.
 3. **Settings controls sat right after their labels** instead of lining up on the right as in `Settings - global.png`, and a three-way choice with long names was cut off ("Show an empty…"). Controls now align right, and long choices use a dropdown.
 4. **The light theme's selected items were unreadable:** chips, switches and swatches used a near-black shade of the accent. On light they now use a pale tint.
+5. **The chapter didn't follow a click on the seek bar while paused.** libVLC sends no time event when paused, so the chapter (and Shift+N from there) stayed on the old one. Seeking and jumping now update it directly.
 
 ---
 
@@ -107,3 +111,12 @@ The script never touches your own settings, library or speakers. The design refe
 | ![Settings](screens/26-settings-general.jpg) **Settings** (Ctrl+P), compare `Settings - global.png`: categories on the left, basics first, ⓘ on every setting | ![Light theme](screens/27-settings-light-blue.jpg) **Light** theme with the **blue** accent |
 | ![Search](screens/28-settings-search.jpg) **Search** across every page; each result names its page and section | ![Player light](screens/29-player-light.jpg) The player in the light theme |
 | ![Shortcut conflict](screens/30-shortcut-conflict.jpg) **Keyboard shortcuts** (F1): taking a key that is already used asks first | |
+
+### Seek bar, bookmarks, chapters and timeline
+
+| | |
+|---|---|
+| ![Bookmark added](screens/31-bookmark-added.jpg) **Ctrl+B** adds a bookmark instantly | ![Seek preview](screens/32-seek-preview.jpg) **Pointing at the seek bar:** a picture of that moment, its time and chapter; chapters are gaps in the bar, the bookmark an accent tick |
+| ![Chapter OSD](screens/33-chapter-osd.jpg) **Shift+N** jumps to the next chapter | ![Sidebar bookmarks](screens/34-sidebar-bookmarks.jpg) **Sidebar → Playback:** chapters (the playing one highlighted) and bookmarks |
+| ![Subtitle timeline](screens/35-subtitle-timeline.jpg) **Subtitle timeline:** each line over the sound; here they line up | ![Timeline dragged](screens/36-timeline-dragged.jpg) After **dragging** the strip: every line 2.6 s later, out of step with the sound |
+| ![Music waveform](screens/37-waveform-music.jpg) **Sound waveform** on the seek bar for music | |

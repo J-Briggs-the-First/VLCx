@@ -55,6 +55,7 @@ private slots:
     void initTestCase()
     {
         qputenv("VLCX_VLC_ARGS", "--vout=dummy --aout=dummy");
+        QStandardPaths::setTestModeEnabled(true);   // clearThumbnails() also clears the preview caches
         m_ffmpeg = QStandardPaths::findExecutable("ffmpeg");
         if (m_ffmpeg.isEmpty())
             QSKIP("ffmpeg not found");
@@ -284,6 +285,8 @@ private slots:
         QVERIFY(lib.addRoot(QUrl::fromLocalFile(music), "music"));
         // Tags are read in the background after the scan; the views fill in when it's done.
         QTRY_COMPARE_WITH_TIMEOUT(names(lib.browse("music:albums")), (QStringList { "Night Drive", "Redesign OST", "Unknown album" }), 20000);
+        // …and the album is complete only when the sweep has read both of its songs (in any order).
+        QTRY_COMPARE_WITH_TIMEOUT(lib.browse("music").at(1).toMap().value("count").toInt(), 2, 20000);
 
         const QVariantList albums = lib.browse("music");
         const QVariantMap ost = albums.at(1).toMap();
@@ -402,6 +405,46 @@ private slots:
         net.stopDiscovery();
         QVERIFY(!net.discovering());
         QVERIFY(net.servers().isEmpty());
+    }
+
+    void bookmarks()
+    {
+        Library lib;
+        setUp(lib, "bookmarks");
+        const QUrl film = QUrl::fromLocalFile(m_long);
+        const QUrl other = QUrl::fromLocalFile(m_ep2);
+        QSignalSpy changed(&lib, &Library::bookmarksChanged);
+        const int revision = lib.revision();
+
+        // Ctrl+B: numbered names, listed by time; other items keep their own.
+        const int b1 = lib.addBookmark(film, 40000);
+        const int b2 = lib.addBookmark(film, 12000);
+        QVERIFY(b1 > 0 && b2 > b1);
+        lib.addBookmark(other, 500, "Intro ends");
+        QCOMPARE(changed.count(), 3);
+        QCOMPARE(lib.revision(), revision);                     // the library views don't reload
+        QVariantList list = lib.bookmarks(film);
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(list.at(0).toMap().value("time").toLongLong(), 12000);
+        QCOMPARE(list.at(0).toMap().value("name").toString(), QStringLiteral("Bookmark 2"));
+        QCOMPARE(list.at(1).toMap().value("name").toString(), QStringLiteral("Bookmark 1"));
+        QCOMPARE(lib.bookmarks(other).at(0).toMap().value("name").toString(), QStringLiteral("Intro ends"));
+
+        // Rename (blank names are ignored), remove, and numbering continues past the highest.
+        lib.renameBookmark(b2, "The twist");
+        lib.renameBookmark(b2, "   ");
+        QCOMPARE(lib.bookmarks(film).at(0).toMap().value("name").toString(), QStringLiteral("The twist"));
+        lib.removeBookmark(b1);
+        QCOMPARE(lib.bookmarks(film).size(), 1);
+        lib.addBookmark(film, 50000);
+        QCOMPARE(lib.bookmarks(film).at(1).toMap().value("name").toString(), QStringLiteral("Bookmark 1"));
+        lib.addBookmark(film, 51000);
+        QCOMPARE(lib.bookmarks(film).at(2).toMap().value("name").toString(), QStringLiteral("Bookmark 2"));
+
+        // They survive a restart (schema v3).
+        Library reopened;
+        setUp(reopened, "bookmarks");
+        QCOMPARE(reopened.bookmarks(film).size(), 3);
     }
 
     void settingsSwitches()

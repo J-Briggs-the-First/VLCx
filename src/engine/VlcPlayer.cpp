@@ -204,6 +204,7 @@ void VlcPlayer::handleEvent(const libvlc_event_t *event, void *opaque)
             p->applyDelays();
             p->refreshTracks();
             p->refreshMetadata();
+            p->refreshChapters();
             if (p->m_restoring) {
                 p->m_restoring = false;
                 if (p->m_restoreTime > 0)
@@ -257,6 +258,7 @@ void VlcPlayer::handleEvent(const libvlc_event_t *event, void *opaque)
             if (p->m_time != t) {
                 p->m_time = t;
                 emit p->timeChanged();
+                p->updateChapter();
             }
             // A→B loop: back to A once B is passed.
             if (p->m_loopA >= 0 && p->m_loopB > p->m_loopA && t >= p->m_loopB)
@@ -271,6 +273,7 @@ void VlcPlayer::handleEvent(const libvlc_event_t *event, void *opaque)
                 p->m_length = len;
                 emit p->lengthChanged();
                 emit p->timeChanged(); // position depends on length
+                p->refreshChapters();
             }
         });
         break;
@@ -488,6 +491,7 @@ void VlcPlayer::playIndex(int index)
     m_audioTrack = m_subtitleTrack = m_videoTrack = -1;
     emit tracksChanged();
     emit delaysChanged();
+    resetMarks();
     setError({});
     if (entry.options.isEmpty() && m_rememberRecent) // capture devices and the like are not "recent media"
         rememberRecent(entry.url, title());
@@ -576,6 +580,7 @@ void VlcPlayer::seek(double position)
     if (m_length > 0) {
         m_time = qint64(position * double(m_length));
         emit timeChanged();
+        updateChapter();   // paused: libVLC sends no time event, so follow the seek here
     }
 }
 
@@ -589,6 +594,7 @@ void VlcPlayer::jump(qint64 deltaMs)
     libvlc_media_player_set_time(m_player, target);
     m_time = target;
     emit timeChanged();
+    updateChapter();
 }
 
 void VlcPlayer::setVolume(int volume)
@@ -735,9 +741,19 @@ bool VlcPlayer::addSubtitleFile(const QUrl &url)
         return false;
     const QByteArray uri = url.toEncoded();
     const bool ok = libvlc_media_player_add_slave(m_player, libvlc_media_slave_type_subtitle, uri.constData(), true) == 0;
-    if (!ok)
+    if (!ok) {
         setError(tr("Could not load the subtitle file \"%1\".").arg(url.fileName()));
-    return ok;
+        return false;
+    }
+    if (url.isLocalFile()) {
+        // Newest first: the timeline follows the file just added.
+        for (qsizetype i = 0; i < m_subtitleFiles.size(); ++i)
+            if (m_subtitleFiles.at(i).toMap().value(QStringLiteral("url")).toUrl() == url)
+                m_subtitleFiles.removeAt(i--);
+        m_subtitleFiles.prepend(QVariantMap { { QStringLiteral("url"), url }, { QStringLiteral("name"), url.fileName() } });
+        emit subtitleFilesChanged();
+    }
+    return true;
 }
 
 // ---- Audio output ------------------------------------------------------------------------

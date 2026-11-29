@@ -13,6 +13,8 @@ Rectangle {
     required property PresetStore presets
     required property var app
     property string tab: "subtitles"     // "playback" | "video" | "audio" | "subtitles"
+    // The subtitle timeline is on screen (it wants the waveform).
+    readonly property bool timelineShown: visible && tab === "subtitles"
     signal closeRequested()
 
     color: Theme.surface

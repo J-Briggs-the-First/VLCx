@@ -4,6 +4,7 @@
 // Video: parse for the duration, open a quarter of the way in with audio off, grab the first frame
 // through vmem callbacks scaled to 320 px wide, save it as JPEG.
 // Audio: parse with local art fetching and read the cover path, title, artist and album.
+// Frames: the same grab at a chosen time and width (seek-bar previews, SeekPreview).
 // One job at a time on its own libVLC instance, with a timeout, so playback is never disturbed.
 
 #include <QHash>
@@ -31,6 +32,10 @@ public:
 
     // kind: "video" or "audio". outFile: where a video frame is written (ignored for audio).
     void request(const QString &path, const QString &kind, const QString &outFile);
+    // A frame at `atMs`, scaled to `width` px, written to outFile as JPEG. `urgent` jumps the queue.
+    void requestFrame(const QString &path, qint64 atMs, const QString &outFile, int width, bool urgent = false);
+    // Drops every queued job (the one running finishes).
+    void clearQueue() { m_queue.clear(); }
     bool busy() const { return m_current.has_value() || !m_queue.isEmpty(); }
     int timeoutMs() const { return m_timeout.interval(); }
     void setTimeoutMs(int ms) { m_timeout.setInterval(ms); }
@@ -41,7 +46,7 @@ signals:
     void finished(const QString &path, const QString &image, const QVariantMap &meta);
 
 private:
-    struct Job { QString path, kind, outFile; };
+    struct Job { QString path, kind, outFile; qint64 atMs = -1; int width = 0; };
 
     static void onMediaEvent(const libvlc_event_t *event, void *opaque);
     static unsigned formatCallback(void **opaque, char *chroma, unsigned *width, unsigned *height,

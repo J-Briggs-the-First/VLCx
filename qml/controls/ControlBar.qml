@@ -17,6 +17,12 @@ Rectangle {
     property bool settingsActive: false
     signal queueRequested()
     property bool queueActive: false
+    // Seek bar extras (phase 6): pictures, chapters and bookmarks, and the sound waveform.
+    property SeekPreview seekPreview: null
+    property var bookmarks: []
+    property Waveform waveform: null
+    property bool showWave: false
+    readonly property alias seekBar: seek
 
     // Opens the track popup on "audio", "subtitles" or "video" (or closes it if already there).
     function toggleTracks(tab) { tracks.toggle(tab) }
@@ -71,6 +77,11 @@ Rectangle {
             timeFormatter: (ms) => root.player.formatTime(ms)
             enabledSeek: root.player.hasMedia && root.player.length > 0
             onSeekRequested: (p) => root.player.seek(p)
+            preview: root.seekPreview
+            chapters: root.player.chapters
+            bookmarks: root.bookmarks
+            peaks: root.showWave && root.waveform && root.waveform.ready && width > 0
+                   ? (root.waveform.revision, root.waveform.peaks(Math.floor(width / waveStep))) : []
         }
 
         Label {

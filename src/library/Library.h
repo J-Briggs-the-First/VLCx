@@ -38,6 +38,8 @@ class Library : public QObject {
     Q_PROPERTY(bool historyEnabled READ historyEnabled WRITE setHistoryEnabled NOTIFY optionsChanged)
     Q_PROPERTY(bool thumbnailsEnabled READ thumbnailsEnabled WRITE setThumbnailsEnabled NOTIFY optionsChanged)
     Q_PROPERTY(bool watchEnabled READ watchEnabled WRITE setWatchEnabled NOTIFY optionsChanged)
+    // Changes whenever a bookmark is added, renamed or removed (bookmarks don't touch `revision`).
+    Q_PROPERTY(int bookmarkRevision READ bookmarkRevision NOTIFY bookmarksChanged)
 
 public:
     explicit Library(QObject *parent = nullptr);
@@ -108,6 +110,14 @@ public:
     Q_INVOKABLE bool addStream(const QUrl &url, const QString &title);
     Q_INVOKABLE void removeStream(int id);
 
+    // --- Bookmarks (brief §8: Ctrl+B adds one instantly; listed in the sidebar) ---
+    Q_INVOKABLE QVariantList bookmarks(const QUrl &url) const;             // [{ id, time, name }] by time
+    // Adds a bookmark; an empty name becomes "Bookmark N". Returns its id (-1 on failure).
+    Q_INVOKABLE int addBookmark(const QUrl &url, qint64 timeMs, const QString &name = {});
+    Q_INVOKABLE void renameBookmark(int id, const QString &name);
+    Q_INVOKABLE void removeBookmark(int id);
+    int bookmarkRevision() const { return m_bookmarkRevision; }
+
     // --- Pins (favourite folders and playlists in the navigation) ---
     Q_INVOKABLE QVariantList pins() const;                                 // [{ id, kind, target, label }]
     Q_INVOKABLE void pin(const QString &kind, const QString &target, const QString &label);
@@ -122,6 +132,7 @@ public:
     static QString key(const QUrl &url);
 
 signals:
+    void bookmarksChanged();
     void playerChanged();
     void revisionChanged();
     void scanningChanged();
@@ -173,4 +184,5 @@ private:
     qint64 m_trackedTime = 0;
     qint64 m_trackedLength = 0;
     QElapsedTimer m_sinceSave;
+    int m_bookmarkRevision = 0;
 };

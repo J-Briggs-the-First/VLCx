@@ -16,16 +16,20 @@ set_tests_properties(qml_smoke PROPERTIES
 set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayer.h ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayer.cpp
     ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayerEffects.cpp
+    ${PROJECT_SOURCE_DIR}/src/engine/VlcPlayerMarks.cpp
+    ${PROJECT_SOURCE_DIR}/src/engine/Waveform.h ${PROJECT_SOURCE_DIR}/src/engine/Waveform.cpp
     ${PROJECT_SOURCE_DIR}/src/engine/VideoSurface.h ${PROJECT_SOURCE_DIR}/src/engine/VideoSurface.cpp
     ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.h ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.cpp
     ${PROJECT_SOURCE_DIR}/src/engine/NetworkBrowser.h ${PROJECT_SOURCE_DIR}/src/engine/NetworkBrowser.cpp
     ${PROJECT_SOURCE_DIR}/src/AppUtils.h ${PROJECT_SOURCE_DIR}/src/AppUtils.cpp
     ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.h ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.cpp
     ${PROJECT_SOURCE_DIR}/src/models/QueueModel.h ${PROJECT_SOURCE_DIR}/src/models/QueueModel.cpp
+    ${PROJECT_SOURCE_DIR}/src/models/SubtitleCues.h ${PROJECT_SOURCE_DIR}/src/models/SubtitleCues.cpp
     ${PROJECT_SOURCE_DIR}/src/settings/AppSettings.h ${PROJECT_SOURCE_DIR}/src/settings/AppSettings.cpp
     ${PROJECT_SOURCE_DIR}/src/settings/Hotkeys.h ${PROJECT_SOURCE_DIR}/src/settings/Hotkeys.cpp
     ${PROJECT_SOURCE_DIR}/src/library/Library.h ${PROJECT_SOURCE_DIR}/src/library/Library.cpp
     ${PROJECT_SOURCE_DIR}/src/library/Thumbnailer.h ${PROJECT_SOURCE_DIR}/src/library/Thumbnailer.cpp
+    ${PROJECT_SOURCE_DIR}/src/library/SeekPreview.h ${PROJECT_SOURCE_DIR}/src/library/SeekPreview.cpp
 )
 find_package(Qt6 REQUIRED COMPONENTS Gui Network Quick Sql)
 

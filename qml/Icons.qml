@@ -67,6 +67,10 @@ QtObject {
         drag:      { fill: "M7 4 H9 V6 H7 Z M11 4 H13 V6 H11 Z M7 9 H9 V11 H7 Z M11 9 H13 V11 H11 Z M7 14 H9 V16 H7 Z M11 14 H13 V16 H11 Z" },
         addQueue:  { stroke: "M2.5 5 H12.5 M2.5 10 H12.5 M2.5 15 H9 M15 11 V18 M11.5 14.5 H18.5" },
         playNext:  { stroke: "M2.5 15 H9 M2.5 10 H9 M13.5 5 V16", fill: "M2.5 3 L8 5.5 L2.5 8 Z" },
-        watched:   { stroke: "M2 10 Q10 2.5 18 10 Q10 17.5 2 10 Z M12.5 10 A2.5 2.5 0 1 1 7.5 10 A2.5 2.5 0 1 1 12.5 10 Z" }
+        watched:   { stroke: "M2 10 Q10 2.5 18 10 Q10 17.5 2 10 Z M12.5 10 A2.5 2.5 0 1 1 7.5 10 A2.5 2.5 0 1 1 12.5 10 Z" },
+        bookmark:  { stroke: "M5.5 2.5 H14.5 V17.5 L10 13.5 L5.5 17.5 Z" },
+        chapters:  { stroke: "M3 4 V16 M3 4 H11 M3 10 H14 M3 16 H9", fill: "M15 2.5 H17.5 V5.5 H15 Z M15 8.5 H17.5 V11.5 H15 Z" },
+        edit:      { stroke: "M3.5 16.5 L4.5 12.5 L13 4 L16 7 L7.5 15.5 Z M11.5 5.5 L14.5 8.5" },
+        timeline:  { stroke: "M2.5 10 H17.5 M10 3 V17", fill: "M3 5 H8 V8 H3 Z M11.5 12 H17 V15 H11.5 Z" }
     })
 }

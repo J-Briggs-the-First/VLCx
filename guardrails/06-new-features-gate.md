@@ -22,11 +22,11 @@ VLCx may add features VLC lacks, but each one has to pass this gate. The aim is 
 | 5 | **Queue** panel distinct from **Playlists**, with drag-to-queue | §6 | **Done (0.5.0).** |
 | 6 | Library: Home with continue watching, breadcrumbs, sort (watched/unwatched first), views, search, pins | §6 | **Done (0.5.0, music and network in 0.6.0).** |
 | 7 | Folder-scope subtitle add and **episode auto-match** (remembered) | §4 | Local first; OpenSubtitles opt-in |
-| 8 | Quick bookmarks (Ctrl+B) and a chapters list in the sidebar | §8 | |
+| 8 | Quick bookmarks (Ctrl+B) and a chapters list in the sidebar | §8 | **Done (0.8.0)**, plus chapter keys and seek-bar marks. |
 | 9 | OSD that shows the triggering shortcut | §8 | Done in the skeleton |
-| 10 | Seek-bar **thumbnails** | §2 | libVLC thumbnailer in a second instance |
-| 11 | Subtitle **timeline** for drag-to-sync | §5 | |
-| 12 | Audio **waveform** seek bar (music) | §5 | |
+| 10 | Seek-bar **thumbnails** | §2 | **Done (0.8.0):** frames from a second libVLC instance, cached; on by default, can be switched off. |
+| 11 | Subtitle **timeline** for drag-to-sync | §5 | **Done (0.8.0)** for subtitle files; embedded tracks need libVLC 4. |
+| 12 | Audio **waveform** seek bar (music) | §5 | **Done (0.8.0)**, off by default (pro feature): Settings → Interface or Sidebar → Playback. |
 | 13 | Sleep timer, reverse playback | §5 | Sleep timer **done**. Reverse is shown disabled: libVLC 3 can't do it for most formats. |
 | 14 | Settings rebuild (12 categories, basics then Advanced, ⓘ on everything, accent picker) | §9 | **Done (0.7.0)**, with a remappable shortcuts dialog. |
 | 15 | Separate Open, Convert and Stream dialogs | §7 | **Done (0.3.0).** |

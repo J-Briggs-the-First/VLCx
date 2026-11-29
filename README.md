@@ -24,7 +24,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.7.0: player, menus, media sidebar, queue, library, music, network, settings and shortcuts (Linux).** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
+**v0.8.0: player, menus, media sidebar, queue, library, music, network, settings, shortcuts, bookmarks and chapters, seek-bar pictures, subtitle timeline (Linux).** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -63,6 +63,13 @@ The redesign in brief:
   - **Settings window** (Ctrl+P): VLC's 13 categories in words, basics first and *Advanced options* below, an ⓘ on every setting, search across all pages, and reset per page. Covers Dark/Light/System themes, nine accent colours, jump lengths, the mouse wheel, resume behaviour, buffers, subtitle-file matching, snapshots, a diagnostics log and more.
   - **Privacy:** switch off watch history and recent media; clear history, recents and thumbnails.
   - **Keyboard shortcuts** (F1): every key can be changed. Conflicts are shown, not silently taken, and *Reset all* restores VLC's keys. Menus and tooltips show your keys.
+
+- **Seek bar, bookmarks, chapters and timeline** (phase 6):
+  - **Seek-bar pictures:** point at the seek bar to see a picture of that moment, its time and its chapter. Frames are made in the background by a second VLC engine and cached.
+  - **Bookmarks:** Ctrl+B adds one instantly. They appear as ticks on the seek bar and in Sidebar → Playback, where you can jump to, rename or remove them.
+  - **Chapters:** listed in the sidebar and the right-click menu, shown as gaps in the seek bar; Shift+N / Shift+P move between them (VLC's keys).
+  - **Subtitle timeline** (Sidebar → Subtitles): each line of the subtitle file is drawn over the sound's waveform. Drag the strip to shift every line, or press *This line starts now* when you hear one begin.
+  - **Sound waveform on the seek bar:** for music or for everything (Settings → Interface, or Sidebar → Playback); off by default.
 
 Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 
@@ -174,6 +181,8 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 | + / - / = | Faster / slower / normal speed |
 | A / C | Next aspect ratio / crop |
 | Shift+S | Snapshot (saved to Pictures/VLCx) |
+| Ctrl+B | Add a bookmark (VLCx: VLC opens its bookmarks window) |
+| Shift+N / Shift+P | Next / previous chapter |
 | L / R | Loop mode / shuffle |
 | Menu key, Shift+F10, right-click | Right-click menu |
 | Ctrl+\\ | Hide or show the interface |
@@ -208,13 +217,14 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 ## Repository layout
 
 ```
-src/engine/   libVLC adapters: VlcPlayer (playback, queue, events, tags), VideoSurface (frames → Qt Quick),
-              MediaConverter (convert / stream), NetworkBrowser (discovery, browsing)
+src/engine/   libVLC adapters: VlcPlayer (playback, queue, events, tags, chapters), VideoSurface (frames → Qt Quick),
+              MediaConverter (convert / stream), NetworkBrowser (discovery, browsing), Waveform (sound peaks)
 src/          main.cpp, AppUtils (clipboard, capture devices, paths)
 src/presets/  PresetStore (presets.json, folder links)
 src/settings/ AppSettings (schema, values, libVLC options), Hotkeys (remappable keys)
-src/library/  Library (SQLite: folders, media, history, playlists, streams, pins), Thumbnailer (libVLC frame grabs)
-src/models/   QueueModel
+src/library/  Library (SQLite: folders, media, history, playlists, streams, pins, bookmarks), Thumbnailer (libVLC frame
+              grabs), SeekPreview (seek-bar pictures)
+src/models/   QueueModel, SubtitleCues (subtitle file timing for the timeline)
 src/util/     small pure helpers (unit-tested)
 qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/, library/, queue/, settings/
 tests/        QtTest suites run by ctest
@@ -234,7 +244,7 @@ assets/       Figma reference exports (CC BY 4.0), not shipped
 | 4 ✓ | Queue panel, library (SQLite), Home and continue watching | §6 |
 | 4b ✓ | Music by album / artist / genre, network discovery (UPnP, SMB), library file watching | §6 |
 | 5 ✓ | Settings window (13 categories), keyboard-shortcuts dialog, accent and theme, privacy switches | §9 |
-| 6 | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |
+| 6 ✓ | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |
 | 7 | libVLC 4 GPU render path; Flatpak and AppImage; Windows and macOS | — |
 
 ## Contributing

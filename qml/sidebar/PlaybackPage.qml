@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import VLCx
 
-// Sidebar → Playback (brief §5): speed, A→B loop, repeat/shuffle, sleep timer, media information.
+// Sidebar → Playback (brief §5): speed, bookmarks and chapters (brief §8), A→B loop, repeat/shuffle,
+// sleep timer, seek-bar options, media information.
 ColumnLayout {
     id: root
 
@@ -37,6 +38,57 @@ ColumnLayout {
             current: root.player.rate
             columns: 6
             onPicked: (v) => root.player.rate = v
+        }
+    }
+
+    SidebarSection {
+        title: qsTr("Bookmarks and chapters")
+        note: root.player.chapters.length > 0 ? qsTr("%n chapter(s). Shift+N / Shift+P move between them.", "", root.player.chapters.length)
+                                               : qsTr("Mark moments to come back to.")
+
+        // Chapters from the file (DVDs, MKV, MP4), the playing one highlighted.
+        Repeater {
+            model: root.player.chapters
+            delegate: MarkRow {
+                required property var modelData
+                iconName: "chapters"
+                time: modelData.time
+                name: modelData.name
+                current: root.player.chapter === modelData.index
+                formatter: root.player.formatTime
+                onJump: root.player.setChapter(modelData.index)
+            }
+        }
+        Rectangle {
+            visible: root.player.chapters.length > 0
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            implicitHeight: 1
+            color: Theme.border
+        }
+        // Bookmarks you added (Ctrl+B), editable.
+        Repeater {
+            model: root.app.bookmarks
+            delegate: MarkRow {
+                required property var modelData
+                objectName: "bookmarkRow"
+                iconName: "bookmark"
+                time: modelData.time
+                name: modelData.name
+                editable: true
+                formatter: root.player.formatTime
+                onJump: root.player.jump(modelData.time - root.player.time)
+                onRenamed: (text) => root.app.renameBookmark(modelData.id, text)
+                onRemoved: root.app.removeBookmark(modelData.id)
+            }
+        }
+        VButton {
+            objectName: "addBookmarkButton"
+            Layout.topMargin: 4
+            text: qsTr("Add a bookmark here") + "   " + Hotkeys.labels.bookmark
+            enabled: root.player.hasMedia
+            onClicked: root.app.addBookmark()
         }
     }
 
@@ -99,10 +151,32 @@ ColumnLayout {
     }
 
     SidebarSection {
-        title: qsTr("Coming later")
-        note: qsTr("Planned for this tab (brief §5).")
-        LabeledRow { label: qsTr("Subtitle timeline"); info: qsTr("Phase 6: see when lines appear and drag to sync."); VToggle { enabled: false } }
-        LabeledRow { label: qsTr("Waveform seek bar"); info: qsTr("Phase 6: an audio waveform in the seek bar."); VToggle { enabled: false } }
+        title: qsTr("Seek bar and timeline")
+        LabeledRow {
+            label: qsTr("Sound waveform on the seek bar")
+            info: qsTr("Shows how loud each moment is. Settings → Interface can limit it to music.")
+            VToggle {
+                checked: AppSettings.values.interface_waveform !== "off"
+                onToggled: AppSettings.set("interface_waveform", checked ? "always" : "off")
+            }
+        }
+        LabeledRow {
+            label: qsTr("Pictures when pointing at the seek bar")
+            VToggle {
+                checked: AppSettings.values.interface_seekPreviews === true
+                onToggled: AppSettings.set("interface_seekPreviews", checked)
+            }
+        }
+        LabeledRow {
+            label: qsTr("Subtitle timeline")
+            info: qsTr("See when each line appears, over the sound, and drag to sync. It's on the Subtitles tab.")
+            VButton {
+                implicitHeight: 28
+                leftPadding: 10; rightPadding: 10
+                text: qsTr("Show")
+                onClicked: root.app.openSidebar("subtitles")
+            }
+        }
         LabeledRow { label: qsTr("Reverse playback"); info: qsTr("Not supported by the libVLC 3 engine for most formats."); VToggle { enabled: false } }
     }
 

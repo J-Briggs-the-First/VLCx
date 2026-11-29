@@ -4,11 +4,15 @@
 #include "engine/MediaConverter.h"
 #include "engine/VideoSurface.h"
 #include "engine/VlcPlayer.h"
+#include "engine/Waveform.h"
+#include "library/SeekPreview.h"
+#include "models/SubtitleCues.h"
 #include "presets/PresetStore.h"
 #include "settings/AppSettings.h"
 #include "settings/Hotkeys.h"
 
 #include <QTemporaryDir>
+#include <QtEndian>
 
 #include <QSignalSpy>
 #include <QtTest>
@@ -327,6 +331,106 @@ private slots:
         QCOMPARE(Hotkeys::sequenceFor(Qt::Key_U, Qt::ControlModifier), QStringLiteral("Ctrl+U"));
         QCOMPARE(Hotkeys::sequenceFor(Qt::Key_Right, Qt::ShiftModifier | Qt::KeypadModifier), QStringLiteral("Shift+Right"));
         QCOMPARE(Hotkeys::sequenceFor(Qt::Key_Control, Qt::ControlModifier), QString());
+    }
+
+    void subtitleTimes()
+    {
+        QCOMPARE(SubtitleCues::parseTime(u"00:01:02,345"), 62345);
+        QCOMPARE(SubtitleCues::parseTime(u"1:00:00.000"), 3600000);
+        QCOMPARE(SubtitleCues::parseTime(u"02:03.500"), 123500);       // WebVTT without hours
+        QCOMPARE(SubtitleCues::parseTime(u"0:00:01.50"), 1500);        // ASS centiseconds
+        QCOMPARE(SubtitleCues::parseTime(u"01:02"), 62000);
+        QCOMPARE(SubtitleCues::parseTime(u"soon"), -1);
+    }
+
+    void subtitleFormats()
+    {
+        // SRT with CRLF, a BOM, tags and a two-line cue; out of order on purpose.
+        const QByteArray srt = "\xEF\xBB\xBF" "2\r\n00:00:05,000 --> 00:00:06,000\r\nSecond\r\n\r\n"
+                               "1\r\n00:00:01,000 --> 00:00:03,500\r\n<i>First</i> line\r\n{\\an8}and more\r\n\r\n";
+        const QVector<SubtitleCue> a = SubtitleCues::parse(srt, "film.srt");
+        QCOMPARE(a.size(), 2);
+        QCOMPARE(a.at(0).start, 1000);
+        QCOMPARE(a.at(0).end, 3500);
+        QCOMPARE(a.at(0).text, QStringLiteral("First line\nand more"));
+        QCOMPARE(a.at(1).text, QStringLiteral("Second"));
+
+        // WebVTT with cue settings and short times.
+        const QByteArray vtt = "WEBVTT\n\nintro\n00:01.000 --> 00:02.250 align:start\nHello\n\n00:03.000 --> 00:04.000\nWorld\n";
+        const QVector<SubtitleCue> b = SubtitleCues::parse(vtt, "film.vtt");
+        QCOMPARE(b.size(), 2);
+        QCOMPARE(b.at(0).end, 2250);
+        QCOMPARE(b.at(1).text, QStringLiteral("World"));
+
+        // ASS: Format line decides the fields; text keeps its commas, loses override tags.
+        const QByteArray ass = "[Script Info]\nTitle: x\n\n[Events]\n"
+                               "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+                               "Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\b1}Hi,{\\b0} there\\Nfriend\n";
+        const QVector<SubtitleCue> c = SubtitleCues::parse(ass, "film.ass");
+        QCOMPARE(c.size(), 1);
+        QCOMPARE(c.at(0).start, 1500);
+        QCOMPARE(c.at(0).end, 3000);
+        QCOMPARE(c.at(0).text, QStringLiteral("Hi, there\nfriend"));
+
+        // Latin-1 files still read.
+        const QVector<SubtitleCue> d = SubtitleCues::parse("1\n00:00:01,000 --> 00:00:02,000\nCaf\xE9\n", "old.srt");
+        QCOMPARE(d.at(0).text, QStringLiteral("Café"));
+
+        // The QML type: lines in a window, the line showing now.
+        QTemporaryDir dir;
+        QFile f(dir.filePath("film.srt"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(srt);
+        f.close();
+        SubtitleCues cues;
+        cues.setSource(QUrl::fromLocalFile(f.fileName()));
+        QCOMPARE(cues.count(), 2);
+        QCOMPARE(cues.error(), QString());
+        QCOMPARE(cues.between(0, 4000).size(), 1);
+        QCOMPARE(cues.between(3000, 5500).size(), 2);
+        QCOMPARE(cues.indexAt(2000), 0);
+        QCOMPARE(cues.indexAt(4000), -1);
+        cues.setSource(QUrl::fromLocalFile(dir.filePath("missing.srt")));
+        QVERIFY(!cues.error().isEmpty());
+    }
+
+    void seekPreviewSlots()
+    {
+        QCOMPARE(SeekPreview::slotsFor(0), 0);
+        QCOMPARE(SeekPreview::slotsFor(30000), 24);          // short clips: at least 24
+        QCOMPARE(SeekPreview::slotsFor(45 * 60000), 180);    // about one every 15 s
+        QCOMPARE(SeekPreview::slotsFor(3 * 3600000), 200);   // at most 200
+        QCOMPARE(SeekPreview::slotTime(0, 24, 24000), 500);
+        QCOMPARE(SeekPreview::slotTime(23, 24, 24000), 23500);
+        // Every slot exactly once, and the first few spread across the whole bar.
+        const QVector<int> order = SeekPreview::coarseToFine(24);
+        QCOMPARE(order.size(), 24);
+        QCOMPARE(QSet<int>(order.cbegin(), order.cend()).size(), 24);
+        QVERIFY(order.at(0) >= 6 && order.at(0) <= 18);
+        QVERIFY(std::abs(order.at(1) - order.at(0)) >= 6);
+    }
+
+    void waveformPeaks()
+    {
+        // 1 s of 8 kHz mono: silence, then a loud half, then quiet.
+        QByteArray pcm;
+        auto put = [&pcm](qint16 v) { char b[2]; qToLittleEndian(v, b); pcm.append(b, 2); };
+        for (int i = 0; i < 2000; ++i) put(0);
+        for (int i = 0; i < 4000; ++i) put(i % 2 ? 32000 : -32000);
+        for (int i = 0; i < 2000; ++i) put(i % 2 ? 320 : -320);
+        QByteArray wav = "RIFF" + QByteArray(4, 0) + "WAVEfmt " ;
+        char n[4];
+        qToLittleEndian<quint32>(16, n); wav.append(n, 4);
+        wav.append(QByteArray::fromHex("01000100401f0000803e000002001000"));   // PCM, mono, 8 kHz, 16-bit
+        wav.append("data");
+        qToLittleEndian<quint32>(0, n); wav.append(n, 4);   // size 0: stream output cut short
+        wav.append(pcm);
+        const QByteArray peaks = Waveform::peaksFromWav(wav);
+        QCOMPARE(peaks.size(), 20);                         // 50 ms buckets
+        QCOMPARE(quint8(peaks.at(0)), quint8(0));
+        QCOMPARE(quint8(peaks.at(10)), quint8(255));
+        QVERIFY(quint8(peaks.at(19)) > 10 && quint8(peaks.at(19)) < 40);   // square-root curve keeps quiet parts visible
+        QVERIFY(Waveform::peaksFromWav("not a wav").isEmpty());
     }
 
     void mediaFiles()

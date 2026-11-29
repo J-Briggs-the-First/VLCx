@@ -19,7 +19,7 @@
 
 - **No telemetry, analytics or crash upload.** Crash logs stay local (Settings → General → Diagnostics).
 - Online features (OpenSubtitles search, artwork lookup, update check) are **off until the user enables them**. Each explains what it sends.
-- Watch history, recents and progress stay on this computer. They can be cleared (Settings → Privacy, Library → Recent → ⋯ → Clear history, and ⋯ → Recent media → Clear) and turned off in Settings → Privacy. Thumbnails can be cleared there too. With history off, nothing new is written: no progress, no "continue watching".
+- Watch history, recents and progress stay on this computer. They can be cleared (Settings → Privacy, Library → Recent → ⋯ → Clear history, and ⋯ → Recent media → Clear) and turned off in Settings → Privacy. Thumbnails, seek-bar pictures and waveforms can be cleared there too (Clear thumbnails), and seek-bar pictures switched off. Bookmarks stay until you remove them. With history off, nothing new is written: no progress, no "continue watching".
 - The library only reads the folders you add. It never moves, renames or deletes media files.
 - Network discovery looks only at the local network, only while Library → Network is open, and can be turned off in Settings → Network. Album art comes from the files' own tags; nothing is fetched from the internet.
 

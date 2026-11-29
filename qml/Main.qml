@@ -84,6 +84,28 @@ ApplicationWindow {
         rightPanel = "sidebar"
     }
     function toggleSidebar() { togglePanel("sidebar") }
+
+    // ---- Bookmarks and chapters (brief §8) -------------------------------------------------------
+    // Bookmarks of what is playing, kept in the library database: [{ id, time, name }].
+    readonly property var bookmarks: (library.bookmarkRevision, player.hasMedia ? library.bookmarks(player.currentUrl) : [])
+    function addBookmark() {
+        if (!player.hasMedia) return
+        const id = library.addBookmark(player.currentUrl, player.time, "")
+        const added = bookmarks.find(b => b.id === id)
+        act(qsTr("%1 added at %2").arg(added ? added.name : qsTr("Bookmark")).arg(player.formatTime(player.time)), keyOf("bookmark"))
+    }
+    function renameBookmark(id, name) { library.renameBookmark(id, name) }
+    function removeBookmark(id) { library.removeBookmark(id) }
+    function stepChapter(forward) {
+        if (!player.hasMedia) return
+        const key = keyOf(forward ? "chapter-next" : "chapter-prev")
+        if (player.chapters.length === 0) { act(qsTr("This item has no chapters"), key); return }
+        const name = forward ? player.nextChapter() : player.previousChapter()
+        act(name ? qsTr("Chapter: %1").arg(name) : qsTr("Already in the last chapter"), key)
+    }
+    // The sound waveform on the seek bar (Settings → Interface → Seek bar).
+    readonly property bool isAudio: player.hasMedia && player.mediaKind(player.currentUrl.toString()) === "audio"
+    readonly property bool waveOnBar: cfg.interface_waveform === "always" || (cfg.interface_waveform === "music" && isAudio)
     function togglePanel(name) { rightPanel = rightPanel === name ? "" : name }
 
     // ---- Library (brief §6) -----------------------------------------------------------------------
@@ -365,6 +387,10 @@ ApplicationWindow {
             onSettingsRequested: win.toggleSidebar()
             queueActive: win.rightPanel === "queue"
             onQueueRequested: win.togglePanel("queue")
+            seekPreview: seekPreview
+            bookmarks: win.bookmarks
+            waveform: waveform
+            showWave: win.waveOnBar
         }
 
         ResumePrompt {
@@ -415,6 +441,19 @@ ApplicationWindow {
 
     // ---- Library and queue (brief §6) --------------------------------------------------------------
     Library { id: library; player: win.player }
+    // Seek-bar pictures and the sound waveform (phase 6), both made in the background and cached.
+    SeekPreview {
+        id: seekPreview
+        source: win.player.currentUrl
+        length: win.player.length
+        enabled: win.cfg.interface_seekPreviews === true
+    }
+    Waveform {
+        id: waveform
+        source: win.player.currentUrl
+        enabled: win.waveOnBar || sidebar.timelineShown
+    }
+    readonly property alias waveformData: waveform   // the subtitle timeline draws it too
     NetworkBrowser { id: networkBrowser }
     readonly property alias network: networkBrowser   // used by Library → Network
     QueueModel { id: queueModel; player: win.player }
@@ -649,5 +688,7 @@ ApplicationWindow {
     Shortcut { sequence: win.hk.hide_ui; onActivated: win.toggleHideUi() }
     // Keyboard access to the right-click menu (fixed)
     Shortcut { sequences: ["Menu", "Shift+F10"]; onActivated: contextMenu.popup(win.contentItem, win.width / 2 - 135, win.height / 3) }
-    Shortcut { sequence: "Ctrl+B"; onActivated: win.act(qsTr("Quick bookmarks — coming soon"), "Ctrl+B") }
+    Shortcut { sequence: win.hk.bookmark; onActivated: win.addBookmark() }
+    Shortcut { sequence: win.hk.chapter_next; onActivated: win.stepChapter(true) }
+    Shortcut { sequence: win.hk.chapter_prev; onActivated: win.stepChapter(false) }
 }

@@ -37,6 +37,27 @@ Thumbnailer::~Thumbnailer()
         libvlc_release(m_instance);
 }
 
+void Thumbnailer::requestFrame(const QString &path, qint64 atMs, const QString &outFile, int width, bool urgent)
+{
+    if (m_current && m_current->outFile == outFile)
+        return;
+    for (qsizetype i = 0; i < m_queue.size(); ++i) {
+        if (m_queue.at(i).outFile == outFile) {
+            if (!urgent)
+                return;
+            m_queue.removeAt(i);
+            break;
+        }
+    }
+    Job job { path, QStringLiteral("frame"), outFile, std::max<qint64>(0, atMs), width };
+    if (urgent)
+        m_queue.prepend(job);
+    else
+        m_queue.enqueue(job);
+    if (!m_current)
+        QMetaObject::invokeMethod(this, &Thumbnailer::startNext, Qt::QueuedConnection);
+}
+
 void Thumbnailer::request(const QString &path, const QString &kind, const QString &outFile)
 {
     if ((m_current && m_current->path == path))
@@ -133,7 +154,11 @@ void Thumbnailer::onParsed()
         libvlc_media_tracks_release(tracks, count);
 
     // Video: start a quarter of the way in (opening credits are often black), at most 10 minutes.
-    const double startSec = duration > 0 ? std::min(duration / 4000.0, 600.0) : 5.0;
+    // Frames: exactly where asked, kept inside the item.
+    double startSec = duration > 0 ? std::min(duration / 4000.0, 600.0) : 5.0;
+    if (m_current->atMs >= 0)
+        startSec = (duration > 0 ? std::min(m_current->atMs, qint64(duration) - 500) : m_current->atMs) / 1000.0;
+    startSec = std::max(0.0, startSec);
     const QByteArray start = QStringLiteral(":start-time=%1").arg(startSec, 0, 'f', 2).toUtf8();
     libvlc_media_add_option(m_media, start.constData());
     libvlc_media_add_option(m_media, ":no-audio");
@@ -153,7 +178,7 @@ unsigned Thumbnailer::formatCallback(void **opaque, char *chroma, unsigned *widt
     auto *self = static_cast<Thumbnailer *>(*opaque);
     std::memcpy(chroma, "RV32", 4);
     // Ask VLC to scale to the thumbnail size, keeping the aspect ratio.
-    const unsigned w = kThumbWidth;
+    const unsigned w = self->m_current && self->m_current->width > 0 ? unsigned(self->m_current->width) : kThumbWidth;
     const double aspect = self->m_aspect > 0 ? self->m_aspect : (*height ? double(*width) / *height : 16.0 / 9.0);
     unsigned h = unsigned(w / aspect + 0.5);
     h = std::max(2u, h & ~1u);

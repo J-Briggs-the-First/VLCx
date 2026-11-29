@@ -51,6 +51,31 @@ VMenu {
         VMenuSeparator {}
         VMenuItem { text: qsTr("Jump forward 10 s"); keyText: Hotkeys.labels.jump_short_forward; enabled: root.player.hasMedia; onTriggered: root.app.jump(10000, "Alt+→") }
         VMenuItem { text: qsTr("Jump back 10 s"); keyText: Hotkeys.labels.jump_short_back; enabled: root.player.hasMedia; onTriggered: root.app.jump(-10000, "Alt+←") }
+        VMenuSeparator {}
+        VMenuItem { text: qsTr("Add a bookmark"); iconName: "bookmark"; keyText: Hotkeys.labels.bookmark; enabled: root.player.hasMedia; onTriggered: root.app.addBookmark() }
+        ChoiceMenu {
+            title: qsTr("Bookmarks")
+            iconName: "bookmark"
+            model: root.app.bookmarks
+            textFor: (b) => root.player.formatTime(b.time) + "   " + b.name
+            emptyText: qsTr("None yet")
+            onChosen: (id) => {
+                const b = root.app.bookmarks.find(x => x.id === id)
+                if (b) root.player.jump(b.time - root.player.time)
+            }
+        }
+        ChoiceMenu {
+            title: qsTr("Chapter")
+            iconName: "chapters"
+            model: root.player.chapters
+            valueRole: "index"
+            currentValue: root.player.chapter
+            textFor: (c) => root.player.formatTime(c.time) + "   " + c.name
+            emptyText: qsTr("No chapters")
+            onChosen: (i) => root.player.setChapter(i)
+        }
+        VMenuItem { text: qsTr("Next chapter"); keyText: Hotkeys.labels.chapter_next; enabled: root.player.chapters.length > 0; onTriggered: root.app.stepChapter(true) }
+        VMenuItem { text: qsTr("Previous chapter"); keyText: Hotkeys.labels.chapter_prev; enabled: root.player.chapters.length > 0; onTriggered: root.app.stepChapter(false) }
     }
 
     VMenu {

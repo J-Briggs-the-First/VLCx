@@ -109,11 +109,25 @@ Rectangle {
             }
         }
 
-        Label {
+        // "Open Advanced Settings" at the foot of "Subtitles.png"
+        AbstractButton {
+            id: advancedLink
             Layout.alignment: Qt.AlignHCenter
-            text: qsTr("Advanced settings arrive with the Settings window (phase 5)")
-            color: Theme.textMuted
-            font.pixelSize: Theme.fontCaption
+            implicitWidth: advancedRow.implicitWidth
+            implicitHeight: advancedRow.implicitHeight + 4
+            hoverEnabled: true
+            onClicked: root.app.openSettings("")
+            Accessible.name: qsTr("Open Settings")
+            contentItem: Row {
+                id: advancedRow
+                spacing: 6
+                Icon { name: "settings"; size: 14; color: advancedLink.hovered ? Theme.textStrong : Theme.textMuted; anchors.verticalCenter: parent.verticalCenter }
+                Label {
+                    text: qsTr("Open Settings") + "   " + Hotkeys.labels.settings
+                    color: advancedLink.hovered ? Theme.textStrong : Theme.textMuted
+                    font.pixelSize: Theme.fontCaption
+                }
+            }
         }
     }
 }

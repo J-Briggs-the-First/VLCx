@@ -101,6 +101,14 @@ class VlcPlayer : public QObject {
     Q_PROPERTY(QString logFile READ logFile WRITE setLogFile NOTIFY logChanged)
     Q_PROPERTY(QString logLevel READ logLevel WRITE setLogLevel NOTIFY logChanged)
 
+    // ---- Chapters and subtitle files (phase 6, brief §5 and §8) ----
+    // Chapters of the current item: [{ index, name, time, duration }] (ms). `chapter` is the one playing, -1 if none.
+    Q_PROPERTY(QVariantList chapters READ chapters NOTIFY chaptersChanged)
+    Q_PROPERTY(int chapter READ chapter NOTIFY chapterChanged)
+    // Subtitle files for this item: ones next to it with a matching name, plus any added: [{ url, name }].
+    // The subtitle timeline reads its lines from these (libVLC 3 can't hand out embedded subtitle lines).
+    Q_PROPERTY(QVariantList subtitleFiles READ subtitleFiles NOTIFY subtitleFilesChanged)
+
 public:
     explicit VlcPlayer(QObject *parent = nullptr);
     ~VlcPlayer() override;
@@ -189,6 +197,9 @@ public:
     void setLogFile(const QString &path);
     QString logLevel() const { return m_logLevel; }
     void setLogLevel(const QString &level);
+    QVariantList chapters() const { return m_chapters; }
+    int chapter() const { return m_chapter; }
+    QVariantList subtitleFiles() const { return m_subtitleFiles; }
 
     // Matching rule for preferred languages, exposed for tests: code ("eng"/"en"), or name inside the label.
     static bool languageMatches(const QString &preferred, const QString &trackLanguage, const QString &trackName);
@@ -270,6 +281,13 @@ public:
     Q_INVOKABLE QVariantMap captureSettings() const;
     Q_INVOKABLE void applySettings(const QVariantMap &settings);
 
+    // Chapters (VLC hotkeys Shift+N / Shift+P). The step functions return the new chapter's name for the OSD.
+    Q_INVOKABLE void setChapter(int index);
+    Q_INVOKABLE QString nextChapter();
+    Q_INVOKABLE QString previousChapter();
+    // Subtitle files next to a media file whose names start like it ("Film.srt", "Film.en.ass"), exposed for tests.
+    static QStringList siblingSubtitleFiles(const QString &mediaFile);
+
     // Hotkeys + / - / = : step the speed and return the new rate.
     Q_INVOKABLE double faster();
     Q_INVOKABLE double slower();
@@ -316,6 +334,9 @@ signals:
     void autoAdvanceChanged();
     void rememberRecentChanged();
     void logChanged();
+    void chaptersChanged();
+    void chapterChanged();
+    void subtitleFilesChanged();
     // The libVLC instance was replaced (subtitle style). VideoSurface re-attaches on this.
     void engineRestarted();
 
@@ -340,6 +361,9 @@ private:
     void startLog();
     void cancelRestore();        // new media replaces whatever an engine restart was restoring
     void rememberRecent(const QUrl &url, const QString &name);
+    void refreshChapters();
+    void updateChapter();
+    void resetMarks();           // new item: no chapters yet, its sibling subtitle files
     int nextIndex() const;
 
     libvlc_instance_t *m_instance = nullptr;
@@ -407,6 +431,9 @@ private:
     bool m_rememberRecent = true;
     QString m_logFile;
     QString m_logLevel = QStringLiteral("errors");
+    QVariantList m_chapters;
+    int m_chapter = -1;
+    QVariantList m_subtitleFiles;
     struct LogSink *m_log = nullptr;   // engine log file, written from libVLC threads
     // Restoring after an engine restart
     bool m_restoring = false;

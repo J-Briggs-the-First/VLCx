@@ -281,3 +281,76 @@ wait 300
 eval Hotkeys.reset("vol-mute")
 wait 200
 expect Hotkeys.keys.vol_mute === "M"
+
+# ---------------------------------------------------------------------------------------------
+log 12. Bookmarks, chapters and seek-bar pictures
+open ${DEMO}/redesign.mkv
+wait 2000
+key Space
+wait 400
+expect !player.playing
+expect player.chapters.length === 3
+expect player.subtitleFiles.length === 1
+eval player.jump(3000 - player.time)
+wait 400
+key Ctrl+B
+wait 400
+expect bookmarks.length === 1
+expect bookmarks[0].name === "Bookmark 1"
+shot 31-bookmark-added
+# Pointing at the seek bar shows a picture of that moment and the chapter it's in.
+move 600 702
+wait 4000
+move 604 702
+wait 800
+expect seekPreview.readyCount >= 4
+expect controlBar.seekBar.hovering
+shot 32-seek-preview
+click 604 702
+wait 500
+expect player.chapter === 1
+key Shift+N
+wait 500
+expect player.chapter === 2
+shot 33-chapter-osd
+key Shift+P
+wait 400
+expect player.chapter === 1
+# Sidebar → Playback lists chapters and bookmarks; clicking a bookmark jumps there.
+eval openSidebar("playback")
+wait 600
+expect sidebarOpen
+shot 34-sidebar-bookmarks
+click 1010 472
+wait 500
+expect player.time >= 2900 && player.time < 3600
+eval renameBookmark(bookmarks[0].id, "The cone")
+wait 200
+expect bookmarks[0].name === "The cone"
+
+# ---------------------------------------------------------------------------------------------
+log 13. Subtitle timeline and waveform
+eval player.jump(9000 - player.time)
+eval openSidebar("subtitles")
+wait 4000
+expect sidebar.timelineShown
+expect waveform.ready
+shot 35-subtitle-timeline
+# Drag the strip right: every line shows later.
+drag 1000 560 1100 560
+wait 400
+expect player.subtitleDelay > 2000
+shot 36-timeline-dragged
+eval player.subtitleDelay = 0
+key Ctrl+E
+wait 400
+# Music: the seek bar shows the sound's shape.
+eval AppSettings.set("interface_waveform", "music")
+open ${DEMO}/Music/Night Drive/01 Highway.mp3
+wait 3000
+expect waveOnBar
+expect waveform.ready
+move 420 702
+wait 600
+shot 37-waveform-music
+eval AppSettings.set("interface_waveform", "off")

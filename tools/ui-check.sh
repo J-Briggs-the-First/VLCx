@@ -13,7 +13,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(realpath -m "${1:-$ROOT/preview/screens}")"
 APP="$ROOT/build/vlcx"
 WORK="$(mktemp -d -t vlcx-ui-check-XXXXXX)"
-trap 'kill ${XVFB_PID:-} 2>/dev/null || true; rm -rf "$WORK"' EXIT
+# Xvfb writes a shader cache into $WORK too: let it exit before removing the folder.
+trap 'if [ -n "${XVFB_PID:-}" ]; then kill "$XVFB_PID" 2>/dev/null; wait "$XVFB_PID" 2>/dev/null; fi; rm -rf "$WORK"' EXIT
 [ -x "$APP" ] || { echo "Build first: cmake --build build"; exit 1; }
 
 export XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$WORK/data" XDG_CACHE_HOME="$WORK/cache"
@@ -44,7 +45,9 @@ ff -f lavfi -i "gradients=size=600x600:c0=0xD37918:c1=0x6631B5:c2=0x134396:type=
 n=0
 for t in "Highway" "Neon Rain" "Last Exit"; do
     n=$((n + 1))
-    ff -f lavfi -i "sine=frequency=$((300 + n * 50))" -t 30 -c:a libmp3lame "$WORK/tmp.mp3"
+    # A tone that swells and fades, so the seek-bar waveform has a shape.
+    ff -f lavfi -i "aevalsrc=0.9*sin(2*PI*$((300 + n * 50))*t)*(0.15+0.85*abs(sin(0.$((5 + n))*t))*abs(sin(5*t))):s=44100" \
+       -t 30 -c:a libmp3lame "$WORK/tmp.mp3"
     ff -i "$WORK/tmp.mp3" -i "$WORK/cover.png" -map 0 -map 1 -c copy -id3v2_version 3 -metadata title="$t" \
        -metadata artist="The Seek Bars" -metadata album="Night Drive" -metadata genre=Synthwave -metadata track=$n \
        -metadata date=2026 -metadata:s:v comment="Cover (front)" "$DEMO/Music/Night Drive/0$n $t.mp3"
@@ -56,6 +59,24 @@ ff -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -f 
    -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:a:0 language=eng -metadata:s:a:0 title=Stereo \
    -metadata:s:a:1 language=fre -metadata:s:a:1 title=Commentary -metadata:s:s:0 language=eng \
    -metadata:s:s:1 language=spa "$DEMO/multi.mkv"
+# Phase 6: the same clip with chapters, and a subtitle file beside it with a line every few seconds.
+printf ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=8000\ntitle=Cold open\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=8000\nEND=19000\ntitle=The redesign\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=19000\nEND=30000\ntitle=Credits\n' > "$WORK/chapters.txt"
+# Its sound comes in bursts exactly where the subtitle lines are, so the timeline shows them lining up.
+ff -f lavfi -i testsrc2=size=1280x720:rate=30 \
+   -f lavfi -i "aevalsrc=0.8*sin(2*PI*220*t)*(0.06+0.94*gte(t\,0.6)*lt(mod(t-0.6\,2.9)\,2.1)):s=44100" \
+   -i "$WORK/chapters.txt" -map 0:v -map 1:a -map_chapters 2 -t 30 -c:v libx264 -preset veryfast -pix_fmt yuv420p \
+   -c:a aac "$DEMO/redesign.mkv"
+python3 -I - "$DEMO/redesign.en.srt" <<'PY'
+import sys
+lines = ["Twenty-five years of VLC.", "Everyone knows the cone.", "But where is that setting?", "Let's make it findable.",
+         "Play stays on the left.", "The seek bar gets thicker.", "Subtitles in a sidebar.", "Drag the timeline to sync.",
+         "Bookmarks with Ctrl+B.", "That's the redesign."]
+def t(ms): return "%02d:%02d:%02d,%03d" % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
+with open(sys.argv[1], "w") as f:
+    for i, text in enumerate(lines):
+        start = 600 + i * 2900
+        f.write("%d\n%s --> %s\n%s\n\n" % (i + 1, t(start), t(start + 2100), text))
+PY
 
 echo "== Display"
 if command -v Xvfb >/dev/null; then

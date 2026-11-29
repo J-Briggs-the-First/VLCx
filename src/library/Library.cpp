@@ -1,5 +1,7 @@
 #include "library/Library.h"
 
+#include "engine/Waveform.h"
+#include "library/SeekPreview.h"
 #include "library/Thumbnailer.h"
 
 #include <QCollator>
@@ -8,6 +10,7 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QHash>
+#include <QRegularExpression>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -51,6 +54,10 @@ const char *const kMigrations[] = {
        ALTER TABLE media ADD COLUMN year TEXT NOT NULL DEFAULT '';
        ALTER TABLE media ADD COLUMN tagged INTEGER NOT NULL DEFAULT 0;
        CREATE INDEX media_kind ON media(kind);)",
+    // v3 (phase 6): bookmarks, keyed like history (Library::key).
+    R"(CREATE TABLE bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, time_ms INTEGER NOT NULL,
+                               name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+       CREATE INDEX bookmarks_url ON bookmarks(url);)",
 };
 
 // Columns every media query returns, in this order (see mediaRow()).
@@ -1088,6 +1095,71 @@ void Library::removeStream(int id)
     bump();
 }
 
+QVariantList Library::bookmarks(const QUrl &url) const
+{
+    QVariantList out;
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("SELECT id, time_ms, name FROM bookmarks WHERE url = :u ORDER BY time_ms, id"));
+    q.bindValue(QStringLiteral(":u"), key(url));
+    q.exec();
+    while (q.next())
+        out.append(QVariantMap { { QStringLiteral("id"), q.value(0).toInt() }, { QStringLiteral("time"), q.value(1).toLongLong() },
+                                 { QStringLiteral("name"), q.value(2).toString() } });
+    return out;
+}
+
+int Library::addBookmark(const QUrl &url, qint64 timeMs, const QString &name)
+{
+    if (!url.isValid() || url.isEmpty())
+        return -1;
+    QString label = name.trimmed();
+    if (label.isEmpty()) {
+        // "Bookmark N", one more than the highest number already used for this item.
+        int highest = 0;
+        static const QRegularExpression numbered(QStringLiteral("^%1 (\\d+)$").arg(QRegularExpression::escape(tr("Bookmark"))));
+        for (const QVariant &b : bookmarks(url)) {
+            const QRegularExpressionMatch m = numbered.match(b.toMap().value(QStringLiteral("name")).toString());
+            if (m.hasMatch())
+                highest = std::max(highest, m.captured(1).toInt());
+        }
+        label = tr("Bookmark %1").arg(highest + 1);
+    }
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("INSERT INTO bookmarks (url, time_ms, name, created_at) VALUES (:u, :t, :n, :a)"));
+    q.bindValue(QStringLiteral(":u"), key(url));
+    q.bindValue(QStringLiteral(":t"), std::max<qint64>(0, timeMs));
+    q.bindValue(QStringLiteral(":n"), label);
+    q.bindValue(QStringLiteral(":a"), now());
+    if (!q.exec())
+        return -1;
+    ++m_bookmarkRevision;
+    emit bookmarksChanged();
+    return q.lastInsertId().toInt();
+}
+
+void Library::renameBookmark(int id, const QString &name)
+{
+    if (name.trimmed().isEmpty())
+        return;
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("UPDATE bookmarks SET name = :n WHERE id = :id"));
+    q.bindValue(QStringLiteral(":n"), name.trimmed());
+    q.bindValue(QStringLiteral(":id"), id);
+    q.exec();
+    ++m_bookmarkRevision;
+    emit bookmarksChanged();
+}
+
+void Library::removeBookmark(int id)
+{
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("DELETE FROM bookmarks WHERE id = :id"));
+    q.bindValue(QStringLiteral(":id"), id);
+    q.exec();
+    ++m_bookmarkRevision;
+    emit bookmarksChanged();
+}
+
 QVariantList Library::pins() const
 {
     QVariantList out;
@@ -1365,6 +1437,9 @@ int Library::clearThumbnails()
         if (dir.remove(f))
             ++removed;
     QSqlQuery(QSqlDatabase::database(m_connection)).exec(QStringLiteral("UPDATE media SET thumb = '' WHERE kind = 'video'"));
+    // Seek-bar previews and waveforms are pictures of your media too (Settings → Privacy).
+    QDir(SeekPreview::cacheRoot()).removeRecursively();
+    QDir(Waveform::cacheRoot()).removeRecursively();
     m_thumbRequested.clear();
     bump();
     return removed;

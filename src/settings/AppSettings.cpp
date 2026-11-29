@@ -77,6 +77,11 @@ const QList<QVariantMap> &schema()
         l << range(entry("interface_hideDelay", "interface", "Controls on screen", tr("Hide the controls after"),
                          tr("While a video plays, the bars disappear after this many seconds without moving the mouse."), "int", 2),
                    1, 10, 1, tr("s"));
+        l << entry("interface_seekPreviews", "interface", "Seek bar", tr("Show a picture when pointing at the seek bar"),
+                   tr("Small frames of the video are made in the background, so you can see where you'll land before you click. Kept with your thumbnails (Settings → Privacy clears them)."), "bool", true);
+        l << choice(entry("interface_waveform", "interface", "Seek bar", tr("Show the sound on the seek bar"),
+                          tr("Draws how loud each moment is, so quiet and loud parts are easy to find. The sound is read once in the background and remembered."), "choice", "off"),
+                    { { "off", tr("Never") }, { "music", tr("For music") }, { "always", tr("For everything") } });
         l << entry("interface_osd", "interface", "On-screen messages", tr("Show on-screen messages"),
                    tr("Short messages over the video, such as the volume when you change it."), "bool", true);
         l << entry("interface_osdKeys", "interface", "On-screen messages", tr("Name the key that was pressed"),

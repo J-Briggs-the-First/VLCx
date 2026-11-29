@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.7.0
+    VERSION 0.8.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -31,16 +31,20 @@ qt_add_qml_module(vlcx
     SOURCES
         src/engine/VlcPlayer.h src/engine/VlcPlayer.cpp
         src/engine/VlcPlayerEffects.cpp
+        src/engine/VlcPlayerMarks.cpp
+        src/engine/Waveform.h src/engine/Waveform.cpp
         src/engine/VideoSurface.h src/engine/VideoSurface.cpp
         src/engine/MediaConverter.h src/engine/MediaConverter.cpp
         src/engine/NetworkBrowser.h src/engine/NetworkBrowser.cpp
         src/AppUtils.h src/AppUtils.cpp
         src/presets/PresetStore.h src/presets/PresetStore.cpp
         src/models/QueueModel.h src/models/QueueModel.cpp
+        src/models/SubtitleCues.h src/models/SubtitleCues.cpp
         src/settings/AppSettings.h src/settings/AppSettings.cpp
         src/settings/Hotkeys.h src/settings/Hotkeys.cpp
         src/library/Library.h src/library/Library.cpp
         src/library/Thumbnailer.h src/library/Thumbnailer.cpp
+        src/library/SeekPreview.h src/library/SeekPreview.cpp
         src/util/TimeFormat.h
     QML_FILES
         qml/Main.qml
@@ -85,6 +89,8 @@ qt_add_qml_module(vlcx
         qml/sidebar/VideoPage.qml
         qml/sidebar/AudioPage.qml
         qml/sidebar/SubtitlesPage.qml
+        qml/sidebar/SubtitleTimeline.qml
+        qml/sidebar/MarkRow.qml
         qml/sidebar/PresetBar.qml
         qml/sidebar/MediaSidebar.qml
         qml/controls/ResumePrompt.qml

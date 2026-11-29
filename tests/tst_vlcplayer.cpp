@@ -3,6 +3,11 @@
 
 #include "engine/MediaConverter.h"
 #include "engine/VlcPlayer.h"
+#include "engine/Waveform.h"
+#include "library/SeekPreview.h"
+
+#include <QImage>
+#include <QStandardPaths>
 
 #include <QDir>
 #include <QFile>
@@ -67,8 +72,11 @@ private:
 private slots:
     void initTestCase()
     {
-        // No windows or sound during tests.
+        // No windows or sound during tests; caches (previews, waveforms) away from the user's.
         qputenv("VLCX_VLC_ARGS", "--vout=dummy --aout=dummy");
+        QStandardPaths::setTestModeEnabled(true);
+        QDir(SeekPreview::cacheRoot()).removeRecursively();
+        QDir(Waveform::cacheRoot()).removeRecursively();
 
         // Keep recent-media history away from the user's real settings.
         QCoreApplication::setOrganizationName(QStringLiteral("VLCx-tests"));
@@ -481,6 +489,90 @@ private slots:
         b.applySettings(captured);
         QCOMPARE(b.captureSettings(), captured);
         b.stop();
+    }
+
+    void chaptersAndSubtitleFiles()
+    {
+        // A copy of the fixture with three named chapters, and subtitle files beside it.
+        const QString meta = m_dir.filePath("chapters.txt");
+        QFile m(meta);
+        QVERIFY(m.open(QIODevice::WriteOnly | QIODevice::Text));
+        m.write(";FFMETADATA1\n"
+                "[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=10000\ntitle=Opening\n"
+                "[CHAPTER]\nTIMEBASE=1/1000\nSTART=10000\nEND=20000\ntitle=Middle\n"
+                "[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=30000\ntitle=Credits\n");
+        m.close();
+        const QString film = m_dir.filePath("chapters.mkv");
+        QVERIFY(ffmpeg({ "-i", m_media, "-i", meta, "-map", "0", "-map_chapters", "1", "-c", "copy", film }));
+        writeSrt(m_dir.filePath("chapters.en.srt"), QStringLiteral("Hello"));
+        writeSrt(m_dir.filePath("chapters 2.srt"), QStringLiteral("Other film"));
+
+        const QStringList siblings = VlcPlayer::siblingSubtitleFiles(film);
+        QCOMPARE(siblings.size(), 1);
+        QVERIFY(siblings.first().endsWith("chapters.en.srt"));
+
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(film) });
+        QCOMPARE(player.subtitleFiles().size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(player.chapters().size(), 3, 10000);
+        QCOMPARE(player.chapters().at(1).toMap().value("name").toString(), QStringLiteral("Middle"));
+        QCOMPARE(player.chapters().at(2).toMap().value("time").toLongLong(), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(player.chapter(), 0, 5000);
+
+        // Shift+N / Shift+P
+        QCOMPARE(player.nextChapter(), QStringLiteral("Middle"));
+        QTRY_VERIFY_WITH_TIMEOUT(player.time() >= 10000 && player.time() < 15000, 5000);
+        QCOMPARE(player.chapter(), 1);
+        QCOMPARE(player.previousChapter(), QStringLiteral("Opening"));
+        QTRY_VERIFY_WITH_TIMEOUT(player.time() < 5000, 5000);
+        QCOMPARE(player.chapter(), 0);
+
+        // An added file goes first: the timeline follows it.
+        QVERIFY(player.addSubtitleFile(QUrl::fromLocalFile(m_dir.filePath("extra.srt"))));
+        QCOMPARE(player.subtitleFiles().size(), 2);
+        QCOMPARE(player.subtitleFiles().first().toMap().value("name").toString(), QStringLiteral("extra.srt"));
+
+        // A file without chapters has none, not one big one.
+        player.openUrls({ QUrl::fromLocalFile(m_short) });
+        QCOMPARE(player.chapters().size(), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        QTest::qWait(300);
+        QCOMPARE(player.chapters().size(), 0);
+        QCOMPARE(player.chapter(), -1);
+    }
+
+    void waveformAndSeekPreviews()
+    {
+        // Waveform: VLC's stream output → peaks; cached for the next time.
+        Waveform wave;
+        wave.setSource(QUrl::fromLocalFile(m_media));
+        QVERIFY(!wave.ready());
+        wave.setEnabled(true);
+        QTRY_VERIFY_WITH_TIMEOUT(wave.ready(), 60000);
+        QVERIFY2(std::abs(wave.duration() - 30000) <= 1000, qPrintable(QString::number(wave.duration())));
+        const QVariantList peaks = wave.peaks(10);
+        QCOMPARE(peaks.size(), 10);
+        QVERIFY(peaks.at(5).toDouble() > 0.5);                 // a steady sine: loud all the way
+        QCOMPARE(wave.range(-2000, -1000, 4).at(0).toDouble(), 0.0);
+        Waveform again;
+        again.setSource(QUrl::fromLocalFile(m_media));
+        QVERIFY(again.ready());                                 // from the cache, without analysing
+
+        // Seek previews: frames arrive; the nearest ready one is offered; the size is small.
+        SeekPreview preview;
+        preview.setSource(QUrl::fromLocalFile(m_media));
+        preview.setLength(30000);
+        QCOMPARE(preview.slotCount(), 24);
+        QVERIFY(preview.available());
+        QTRY_VERIFY_WITH_TIMEOUT(preview.readyCount() >= 3, 60000);
+        const QString frame = preview.frameAt(15000);
+        QVERIFY(!frame.isEmpty());
+        const QImage image(QUrl(frame).toLocalFile());
+        QCOMPARE(image.width(), 192);
+        QVERIFY(image.height() > 50 && image.height() < 192);
+        // Audio and streams get none.
+        preview.setSource(QUrl(QStringLiteral("http://example.invalid/stream.ts")));
+        QVERIFY(!preview.available());
     }
 
     void settingsWiring()

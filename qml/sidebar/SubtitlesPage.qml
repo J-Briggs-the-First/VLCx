@@ -72,6 +72,18 @@ ColumnLayout {
     }
 
     SidebarSection {
+        title: qsTr("Timeline")
+        note: qsTr("When each line appears, over the sound. Drag to sync.")
+        SubtitleTimeline {
+            id: timeline
+            objectName: "subtitleTimeline"
+            player: root.player
+            app: root.app
+            waveform: root.app.waveformData
+        }
+    }
+
+    SidebarSection {
         title: qsTr("Appearance")
         LabeledRow {
             label: qsTr("Size")
