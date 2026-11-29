@@ -1,8 +1,8 @@
-# VLCx: progress preview (v0.10.0)
+# VLCx: progress preview (v0.11.0)
 
 These screenshots were taken from the real app by [`tools/ui-check.sh`](../tools/ui-check.sh). The script builds a demo library (a show with eight episodes, a film, two music albums and a clip with two audio and two subtitle tracks), then drives VLCx on a virtual X11 display with real keyboard and mouse input: clicks, right-clicks, hover, drags and hotkeys. It checks the app's state after each step and saves a screenshot.
 
-**Result: 86 of 86 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
+**Result: 108 of 108 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
 
 To run it yourself:
 
@@ -34,6 +34,7 @@ The script never touches your own settings, library or speakers. The design refe
 | Subtitle timeline and waveform | Sidebar → Subtitles shows the subtitle file's lines over the sound (the demo's sound comes in bursts exactly where the lines are). Dragging the strip 100 px to the right delays every line by about 2.6 s. A music track shows its waveform on the seek bar. |
 | Identity | The top bar shows the VLCx cone. The "⋯" menu opens, and About shows the cone, version 0.9.0, the design credit and the trademark note. |
 | Install (outside the check) | `tools/install.sh --prefix <scratch>` installs the binary, menu entry, icons and metainfo; the installed `vlcx` runs on its own; `--uninstall` removes it all. |
+| Music and Spotify | Against a stand-in Spotify server (`tools/fake-spotify.py`, nothing reaches the real one): Music → Playlists → Import from Spotify, paste a Client ID, **Connect** (sign-in with a PKCE check), choose Liked Songs and Road Trip, **Import**. Liked Songs: 4 found, 1 missing. Road Trip: 3 found, 1 to check (a live version), 1 missing (in red, with Spotify, YouTube Music, choose-a-file and store buttons). Confirming the likely match and pressing **Play** queues the 4 songs you have, in Spotify's order. A ♥ adds a song to Liked, and the album page shows its cover, details, Play and Shuffle. |
 | Title bar | The top bar is the window's title bar, with minimise, maximise, fullscreen and close (close turns red on hover). Not checkable on the virtual display: moving and maximising need a window manager, so try them on a real desktop. |
 | Folder queue | Opening one episode queues the rest of its season folder (same kind, natural order), so Previous and Next work straight away. |
 | Shortcuts | F1 opens the Keyboard shortcuts dialog. *Find by key* with M shows just Mute. Searching "mute", clicking Mute's row and pressing U remaps it, and the Changed group shows 1. Pressing S (used by Stop) shows the conflict bar instead of taking it. After closing the dialog, **U mutes** and the menus show U; resetting brings back M. |
@@ -53,9 +54,9 @@ The script never touches your own settings, library or speakers. The design refe
 | Phase | Scope |
 |---|---|
 | 0 | Licence, CI, trademark review with VideoLAN, translations (before any public release) |
-| 8 | libVLC 4 (zero-copy GPU video, **recording**) |
-| 9 | Flatpak and distribution packages (the AppImage recipe exists but hasn't been built yet) |
-| 10–12 | Windows (then macOS), Android, Web (site and VLCx Remote) |
+| 9 | libVLC 4 (zero-copy GPU video, **recording**) |
+| 10 | Flatpak and distribution packages (the AppImage recipe exists but hasn't been built yet) |
+| 11–13 | Windows (then macOS), Android, Web (site and VLCx Remote) |
 | Later | Onboarding, drag-and-drop layout editor and profiles (brief §10) |
 
 Plans and "done when" for each: [docs/roadmap.md](../docs/roadmap.md).
@@ -130,3 +131,11 @@ Plans and "done when" for each: [docs/roadmap.md](../docs/roadmap.md).
 | ![Chapter OSD](screens/35-chapter-osd.jpg) **Shift+N** jumps to the next chapter | ![Sidebar bookmarks](screens/36-sidebar-bookmarks.jpg) **Sidebar → Playback:** chapters (the playing one highlighted) and bookmarks |
 | ![Subtitle timeline](screens/37-subtitle-timeline.jpg) **Subtitle timeline:** each line over the sound; here they line up | ![Timeline dragged](screens/38-timeline-dragged.jpg) After **dragging** the strip: every line 2.6 s later, out of step with the sound |
 | ![Music waveform](screens/39-waveform-music.jpg) **Sound waveform** on the seek bar for music | ![About](screens/41-about-cone.jpg) **About** with VLCx's own cone (also in the top bar, the menu and the taskbar) |
+
+### Music and Spotify import
+
+| | |
+|---|---|
+| ![Playlists](screens/42-music-playlists.jpg) **Music → Playlists** before importing | ![Connect](screens/43-spotify-connect.jpg) **Connect:** what is read, and Spotify's one-time app setup |
+| ![Choose](screens/44-spotify-choose.jpg) **Choose** Liked Songs and playlists | ![Imported](screens/45-spotify-imported.jpg) **Imported:** found, to check, missing |
+| ![Gaps](screens/46-spotify-playlist-gaps.jpg) **A rebuilt playlist:** the missing song in red with its buttons; a likely match to confirm | ![Album](screens/47-music-album.jpg) **Album page:** cover, details, Play and Shuffle; ♥ on songs |

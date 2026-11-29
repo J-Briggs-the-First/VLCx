@@ -69,6 +69,15 @@ AbstractButton {
                 }
             }
         }
+        // ♥ for songs (phase 8: Liked songs)
+        IconButton {
+            objectName: "likeButton"
+            visible: root.item.kind === "audio" && root.item.type === "media" && (root.hovered || root.current || root.item.liked === true)
+            iconName: root.item.liked ? "heartFilled" : "heart"
+            active: root.item.liked === true
+            tip: root.item.liked ? qsTr("Remove from Liked songs") : qsTr("Add to Liked songs")
+            onClicked: root.library.setLiked(root.item.path, !root.item.liked)
+        }
         Label {
             visible: !root.isFolder && root.item.durationMs > 0
             text: root.duration(root.item.durationMs)

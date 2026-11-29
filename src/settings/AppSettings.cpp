@@ -190,6 +190,8 @@ const QList<QVariantMap> &schema()
                    tr("Look for changes made while VLCx was closed."), "bool", true, false, "start");
         l << entry("library_thumbnails", "library", "Pictures", tr("Make thumbnails"),
                    tr("Take a picture from each video for the library. Turning it off saves a little work on slow computers."), "bool", true);
+        l << entry("library_spotify", "library", "Spotify", tr("Your Spotify playlists"),
+                   tr("Connect to Spotify (read only) to rebuild your Liked Songs and playlists from the music on this computer. Off until you connect; Disconnect forgets the account."), "action", QVariant());
 
         // ---- Network
         l << entry("network_discovery", "network", "Local network", tr("Look for media servers on the local network"),

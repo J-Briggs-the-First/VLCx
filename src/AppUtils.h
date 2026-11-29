@@ -18,6 +18,7 @@ public:
     explicit AppUtils(QObject *parent = nullptr) : QObject(parent) {}
 
     Q_INVOKABLE QString clipboardText() const;
+    Q_INVOKABLE void setClipboardText(const QString &text) const;
     // A URL or path taken from text (clipboard, typed), or an invalid URL if it doesn't look like one.
     Q_INVOKABLE static QUrl mediaUrlFromText(const QString &text);
     // Video capture devices: [{ mrl: "v4l2:///dev/video0", name }]

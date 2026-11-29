@@ -11,6 +11,12 @@
 #include <QDateTime>
 #include <QLocale>
 
+void AppUtils::setClipboardText(const QString &text) const
+{
+    if (QClipboard *clipboard = QGuiApplication::clipboard())
+        clipboard->setText(text);
+}
+
 QString AppUtils::clipboardText() const
 {
     const QClipboard *clipboard = QGuiApplication::clipboard();

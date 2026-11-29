@@ -13,11 +13,12 @@ Effort is given in "rounds", each about the size of one phase so far.
 | 1–6 | Player, menus, sidebar, queue and library, settings, seek bar and timeline | §2–§9 | — | ✅ 0.2–0.8 |
 | 7 | Install on Linux; VLCx cone icon set; AppImage recipe | — | 1 | ✅ 0.9 |
 | **0** | **Before going public:** licence, CI, trademark review, translations | — | 1 | next |
-| 8 | libVLC 4 engine: GPU video, recording, native thumbnails | §2, §3 | 2 | planned |
-| 9 | Flatpak (Flathub) and distribution packages | — | 1 | planned |
-| 10 | **Windows** (then macOS) | — | 2 (+1) | planned |
-| 11 | **Android** (phones, tablets; TV later) | §10 | 3–4 | planned |
-| 12 | **Web**: project site and VLCx Remote; in-browser player as research | — | 1–2 | planned |
+| **8** | **Music, Spotify-style:** playlists, artwork, album and artist pages, liked songs; **Spotify import** (Liked Songs, playlists) reconciled with local files; gaps in red with Play in Spotify / YouTube Music / choose a file / find in a store | §6 | 2 | ✅ 0.11 (real-account check by the owner pending) |
+| 9 | libVLC 4 engine: GPU video, recording, native thumbnails | §2, §3 | 2 | planned |
+| 10 | Flatpak (Flathub) and distribution packages | — | 1 | planned |
+| 11 | **Windows** (then macOS) | — | 2 (+1) | planned |
+| 12 | **Android** (phones, tablets; TV later) | §10 | 3–4 | planned |
+| 13 | **Web**: project site and VLCx Remote; in-browser player as research | — | 1–2 | planned |
 | later | Onboarding, layout editor, profiles; OpenSubtitles (opt-in) | §4, §10 | 2 | planned |
 
 ---
@@ -33,8 +34,8 @@ Effort is given in "rounds", each about the size of one phase so far.
 - **The VLCx cone:** an original, flat, two-facet traffic cone (`tools/make-icons.py` → `resources/branding/`), used for the app icon, top bar, About, the window icon, Windows `.ico`, macOS `.icns`, web favicons and the Android adaptive icon.
 - **`tools/package-appimage.sh`:** a portable AppImage with Qt, libVLC and VLC's plugins bundled. The recipe is written; it needs `linuxdeploy` to be built.
 - **Not in this phase:**
-  - the **libVLC 4 port** moves to phase 8, because no distribution ships libVLC 4 yet;
-  - **Flatpak** moves to phase 9, because it needs libVLC built inside the Flatpak and a licence (phase 0).
+  - the **libVLC 4 port** moves to phase 9, because no distribution ships libVLC 4 yet;
+  - **Flatpak** moves to phase 10, because it needs libVLC built inside the Flatpak and a licence (phase 0).
 
 ---
 
@@ -63,7 +64,57 @@ These block Flathub, the Microsoft Store, Google Play and F-Droid, so they come 
 
 ---
 
-## Phase 8: libVLC 4 engine
+## Phase 8: Music, Spotify-style, and Spotify import
+
+**Goal:** Library → Music works like a streaming app's library, but on your own files, and your Spotify Liked Songs and playlists can be rebuilt from them.
+
+**Music section:**
+- a **Playlists** tab with artwork (a cover grid built from the songs' art);
+- **Liked songs**: a ♥ on any song, plus its own list;
+- **album pages** with a large cover, artist, year, song count and total length, *Play* and *Shuffle*;
+- **artist pages** with what the files tell us: albums, songs, genres, years active, total time;
+- playback uses the same queue, resume and presets as video.
+
+**Spotify import** (Settings → Music → Spotify, or Music → Playlists → *Import from Spotify*):
+
+1. **Connect.** A guided dialog explains what is read: your name, Liked Songs and playlists, **read only**, and that nothing else is sent. It then walks through Spotify's requirement that every app is registered:
+   - create a free app at developer.spotify.com;
+   - add the redirect URI `http://127.0.0.1:43827/callback` (shown with a copy button);
+   - paste the app's *Client ID*.
+
+   *Connect* opens Spotify's consent page in your browser (OAuth 2.0 with PKCE: no password, and no client secret, ever reaches VLCx). Spotify sends you back to VLCx's one-off local listener.
+2. **Choose what to import:** Liked Songs and any of your playlists (with track counts).
+3. **Choose where your music is:** the library's music folders, with *Add a music folder…*.
+4. **Reconcile.** Each Spotify track is matched against the library's songs:
+   - matching is by title, artist and duration (±3 s), tolerant of "feat.", "Remastered 2011", "- Live", accents and punctuation;
+   - each track comes out *Found*, *Check* (a likely match you can confirm or reject) or *Missing*.
+5. **The rebuilt playlist** keeps Spotify's order. **Missing tracks are shown in red**, each with:
+   - **Play in Spotify** (opens the track in the Spotify app or web player);
+   - **Play in YouTube Music** (opens a search for "artist – title");
+   - **Choose the file…** (link a local file by hand; remembered);
+   - **Find it in a store** (Bandcamp, Qobuz, 7digital or Amazon Music search links).
+
+   Playing the playlist queues the found tracks in order. *Sync again* re-reads Spotify and re-matches, keeping your manual links.
+
+**Not included: downloading** tracks from Spotify or YouTube. Their terms forbid it and it would copy copyrighted music. Use *Choose the file…* for music you own, or *Find it in a store* to buy it.
+
+**Privacy (guardrails/07):**
+- off until you connect;
+- read-only scopes (`user-library-read`, `playlist-read-private`, `playlist-read-collaborative`);
+- the refresh token is kept in `~/.local/share/VLCx/VLCx/spotify.json`, readable only by you (`0600`);
+- *Disconnect* deletes it.
+- Later: the system keyring via QtKeychain (`qtkeychain-qt6-dev`) when installed.
+
+**Limits:**
+- Spotify's development-mode apps serve up to 25 approved users, and since November 2024 they can't read Spotify-owned editorial playlists. That's fine for importing your own library.
+- Spotify's own "local files" in playlists carry no ID; they're matched by name like the rest.
+
+**Done when:**
+- a fake-Spotify end-to-end test (sign-in, import, reconcile) and the matcher's unit tests pass;
+- the UI check covers connect, import, a red gap and its actions;
+- a real account imports Liked Songs and a playlist (checked by the owner).
+
+## Phase 9: libVLC 4 engine
 
 libVLC 4 (VLC 4.0) brings what libVLC 3 can't do:
 
@@ -96,7 +147,7 @@ libVLC 4 (VLC 4.0) brings what libVLC 3 can't do:
 
 ---
 
-## Phase 9: Flatpak and distribution packages
+## Phase 10: Flatpak and distribution packages
 
 - **Flathub** (`packaging/flatpak/org.vlcx.VLCx.yml`):
   - built on the `org.kde.Platform` 6.x runtime (it ships Qt 6 with QML);
@@ -113,7 +164,7 @@ libVLC 4 (VLC 4.0) brings what libVLC 3 can't do:
 
 ---
 
-## Phase 10: Windows (then macOS)
+## Phase 11: Windows (then macOS)
 
 **Stack:**
 - Qt 6.5+ (MSVC 2022, 64-bit), via the Qt online installer or `aqtinstall` in CI;
@@ -138,7 +189,7 @@ The code is already portable: Qt, standard C++, and the RV32 frame-callback rend
 
 ---
 
-## Phase 11: Android
+## Phase 12: Android
 
 **Recommended approach: Qt for Android + libVLC's C API.** This reuses VLCx's C++ engine layer, models and much of the QML, rather than rewriting in Kotlin. A Kotlin app on top of VLC-Android's `libvlc-all` would duplicate the official VLC for Android, so it's the fallback only.
 
@@ -161,7 +212,7 @@ The code is already portable: Qt, standard C++, and the RV32 frame-callback rend
 
 ---
 
-## Phase 12: Web
+## Phase 13: Web
 
 libVLC doesn't run in browsers in production. VLC.js, VideoLAN's WebAssembly port, is still experimental. So "VLCx on the web" is three different things, in this order:
 

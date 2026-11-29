@@ -31,5 +31,6 @@ VLCx may add features VLC lacks, but each one has to pass this gate. The aim is 
 | 14 | Settings rebuild (12 categories, basics then Advanced, ⓘ on everything, accent picker) | §9 | **Done (0.7.0)**, with a remappable shortcuts dialog. |
 | 15 | Separate Open, Convert and Stream dialogs | §7 | **Done (0.3.0).** |
 | 16 | Onboarding (theme and shortcuts), drag-and-drop layout editor, profiles | §10 | Last: lowest demand |
+| 17 | Music like a streaming app; **Spotify import** reconciled with local files | §6 (owner request) | **Done (0.11.0).** Passes the gate: it fixes the real pain of "my playlists live in Spotify, my files don't know them". Online and opt-in (off until you connect), read-only. **No downloading** from Spotify or YouTube: gaps offer play-there, a file you own, or a store. |
 
 Features not on this list need a short proposal in `docs/` that answers the six gate questions, before anyone writes code.

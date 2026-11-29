@@ -29,6 +29,9 @@ QtObject {
     readonly property color textMuted:  dark ? "#717171" : "#6A6A6A"
     readonly property color handle:     dark ? "#AFAFAF" : "#3A3A3A"
     readonly property color accent:     accents[accentName]
+    // Status colours (phase 8): missing tracks in red, likely matches in amber; readable on both themes.
+    readonly property color danger:     dark ? "#F0565C" : "#C42B2B"
+    readonly property color warning:    dark ? "#E2B04A" : "#9A6A00"
     // Selected rows, chips and switches: a deep shade on dark, a pale tint on light (text stays readable).
     readonly property color accentSoft: softOf(accent)
     function softOf(c) { return dark ? Qt.darker(c, 3.8) : Qt.tint(c, "#BFFFFFFF") }

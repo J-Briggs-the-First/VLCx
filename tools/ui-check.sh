@@ -14,7 +14,7 @@ OUT="$(realpath -m "${1:-$ROOT/preview/screens}")"
 APP="$ROOT/build/vlcx"
 WORK="$(mktemp -d -t vlcx-ui-check-XXXXXX)"
 # Xvfb writes a shader cache into $WORK too: let it exit before removing the folder.
-trap 'if [ -n "${XVFB_PID:-}" ]; then kill "$XVFB_PID" 2>/dev/null; wait "$XVFB_PID" 2>/dev/null; fi; rm -rf "$WORK"' EXIT
+trap 'kill ${SPOTIFY_PID:-} 2>/dev/null || true; if [ -n "${XVFB_PID:-}" ]; then kill "$XVFB_PID" 2>/dev/null; wait "$XVFB_PID" 2>/dev/null; fi; rm -rf "$WORK"' EXIT
 [ -x "$APP" ] || { echo "Build first: cmake --build build"; exit 1; }
 
 export XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$WORK/data" XDG_CACHE_HOME="$WORK/cache"
@@ -80,6 +80,12 @@ with open(sys.argv[1], "w") as f:
         start = 600 + i * 2900
         f.write("%d\n%s --> %s\n%s\n\n" % (i + 1, t(start), t(start + 2100), text))
 PY
+
+echo "== Fake Spotify (tools/fake-spotify.py; nothing reaches the real service)"
+python3 -I "$ROOT/tools/fake-spotify.py" 0 > "$WORK/fake-spotify.out" 2>&1 & SPOTIFY_PID=$!
+for _ in $(seq 50); do grep -q ready "$WORK/fake-spotify.out" 2>/dev/null && break; sleep 0.1; done
+SPOTIFY_PORT="$(awk '/ready/{print $2}' "$WORK/fake-spotify.out")"
+export VLCX_SPOTIFY_ACCOUNTS="http://127.0.0.1:$SPOTIFY_PORT" VLCX_SPOTIFY_API="http://127.0.0.1:$SPOTIFY_PORT/v1" VLCX_SPOTIFY_AUTOLOGIN=1
 
 echo "== Display"
 if command -v Xvfb >/dev/null; then

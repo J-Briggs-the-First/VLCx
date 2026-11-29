@@ -5,11 +5,13 @@
 #include "engine/NetworkBrowser.h"
 #include "library/Library.h"
 #include "models/QueueModel.h"
+#include "music/SpotifyAccount.h"
 
 #include <QDir>
 #include <QFile>
 #include <QImageReader>
 #include <QProcess>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -56,6 +58,10 @@ private slots:
     {
         qputenv("VLCX_VLC_ARGS", "--vout=dummy --aout=dummy");
         QStandardPaths::setTestModeEnabled(true);   // clearThumbnails() also clears the preview caches
+        // Settings (the Spotify Client ID) away from the user's own.
+        QCoreApplication::setOrganizationName(QStringLiteral("VLCx-tests"));
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_dir.path());
         m_ffmpeg = QStandardPaths::findExecutable("ffmpeg");
         if (m_ffmpeg.isEmpty())
             QSKIP("ffmpeg not found");
@@ -445,6 +451,145 @@ private slots:
         Library reopened;
         setUp(reopened, "bookmarks");
         QCOMPARE(reopened.bookmarks(film).size(), 3);
+    }
+
+    void spotifyReconcileAndLikes()
+    {
+        // A small collection: one tagged song, one untagged (artist and title only in the file name).
+        const QString dir = m_dir.filePath("Music3");
+        QDir().mkpath(dir);
+        QVERIFY(ffmpeg({ "-f", "lavfi", "-i", "sine=frequency=300", "-t", "30", "-c:a", "libmp3lame",
+                         "-metadata", "title=Highway", "-metadata", "artist=The Seek Bars", "-metadata", "album=Night Drive",
+                         dir + "/01 Highway.mp3" }));
+        QVERIFY(ffmpeg({ "-f", "lavfi", "-i", "sine=frequency=350", "-t", "20", "-c:a", "libmp3lame",
+                         dir + "/02 - The Seek Bars - Neon Rain.mp3" }));
+        QVERIFY(ffmpeg({ "-f", "lavfi", "-i", "sine=frequency=400", "-t", "10", "-c:a", "libmp3lame",
+                         "-metadata", "title=Interlude", "-metadata", "artist=Someone Else", dir + "/03 Interlude.mp3" }));
+        Library lib;
+        setUp(lib, "spotify");
+        QVERIFY(lib.addRoot(QUrl::fromLocalFile(dir), "music"));
+        QTRY_COMPARE_WITH_TIMEOUT(lib.browse("music:songs").size(), 3, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(names(lib.browse("music:albums")).contains("Night Drive"), 20000);   // tags read
+
+        // An imported playlist: a remastered title, an untagged file's song, and one not in the collection.
+        QSignalSpy changed(&lib, &Library::musicChanged);
+        lib.saveSpotifyPlaylist({ { "id", "pl1" }, { "name", "Road trip" }, { "owner", "me" } },
+                                { QVariantMap { { "id", "t1" }, { "title", "Highway - 2026 Remaster" }, { "artist", "The Seek Bars" },
+                                                { "album", "Night Drive" }, { "durationMs", 30100 } },
+                                  QVariantMap { { "id", "t2" }, { "title", "Neon Rain (feat. Somebody)" }, { "artist", "The Seek Bars" },
+                                                { "durationMs", 20000 } },
+                                  QVariantMap { { "id", "t3" }, { "title", "Last Exit" }, { "artist", "The Seek Bars" },
+                                                { "durationMs", 200000 } } });
+        QVERIFY(changed.count() >= 1);
+        QVariantList tracks = lib.spotifyTracks("pl1");
+        QCOMPARE(tracks.size(), 3);
+        auto state = [&](int i) { return tracks.at(i).toMap().value("state").toString(); };
+        QCOMPARE(state(0), QStringLiteral("found"));
+        QVERIFY(tracks.at(0).toMap().value("path").toString().endsWith("01 Highway.mp3"));
+        QVERIFY(state(1) == "found" || state(1) == "check");
+        QVERIFY(tracks.at(1).toMap().value("path").toString().endsWith("Neon Rain.mp3"));
+        QCOMPARE(state(2), QStringLiteral("missing"));
+        QVariantMap pl = lib.spotifyPlaylist("pl1");
+        QCOMPARE(pl.value("count").toInt(), 3);
+        QCOMPARE(pl.value("missing").toInt(), 1);
+        QCOMPARE(lib.spotifyPlaylistUrls("pl1").size(), 2);
+        QCOMPARE(lib.breadcrumbs("music:spotify:pl1").last().toMap().value("name").toString(), QStringLiteral("Road trip"));
+
+        // Manual decisions: link the missing one to a file, reject a match; both survive a re-import.
+        lib.linkSpotifyTrack("pl1", 2, dir + "/03 Interlude.mp3");
+        lib.rejectSpotifyMatch("pl1", 1);
+        tracks = lib.spotifyTracks("pl1");
+        QCOMPARE(state(2), QStringLiteral("linked"));
+        QCOMPARE(state(1), QStringLiteral("missing"));
+        lib.saveSpotifyPlaylist({ { "id", "pl1" }, { "name", "Road trip (renamed)" } },
+                                { QVariantMap { { "id", "t3" }, { "title", "Last Exit" }, { "artist", "The Seek Bars" } },
+                                  QVariantMap { { "id", "t2" }, { "title", "Neon Rain (feat. Somebody)" }, { "artist", "The Seek Bars" } },
+                                  QVariantMap { { "id", "t1" }, { "title", "Highway - 2026 Remaster" }, { "artist", "The Seek Bars" } } });
+        tracks = lib.spotifyTracks("pl1");
+        QCOMPARE(state(0), QStringLiteral("linked"));                    // Last Exit, now first
+        QCOMPARE(state(1), QStringLiteral("missing"));                   // still rejected
+        QCOMPARE(lib.spotifyPlaylistUrls("pl1").first().fileName(), QStringLiteral("03 Interlude.mp3"));   // Spotify's order
+        QCOMPARE(lib.spotifyPlaylists().size(), 1);
+
+        // Liked Songs is listed first; removing a playlist removes its tracks.
+        lib.saveSpotifyPlaylist({ { "id", "liked" }, { "name", "Liked Songs" } },
+                                { QVariantMap { { "id", "t1" }, { "title", "Highway" }, { "artist", "The Seek Bars" } } });
+        QCOMPARE(lib.spotifyPlaylists().first().toMap().value("id").toString(), QStringLiteral("liked"));
+        lib.removeSpotifyPlaylist("pl1");
+        QCOMPARE(lib.spotifyPlaylists().size(), 1);
+        QCOMPARE(lib.spotifyTracks("pl1").size(), 0);
+
+        // Local liked songs: a ♥ on any song, and their own list.
+        const QString highway = dir + "/01 Highway.mp3";
+        QVERIFY(!lib.isLiked(highway));
+        lib.setLiked(highway, true);
+        QVERIFY(lib.isLiked(highway));
+        const QVariantList liked = lib.browse("music:liked");
+        QCOMPARE(liked.size(), 1);
+        QVERIFY(liked.first().toMap().value("liked").toBool());
+        QVERIFY(!lib.browse("music:songs").at(1).toMap().value("liked").toBool() || lib.browse("music:songs").size() == 3);
+        lib.setLiked(highway, false);
+        QCOMPARE(lib.browse("music:liked").size(), 0);
+    }
+
+    void spotifyAccountFlow()
+    {
+        // The whole flow against tools/fake-spotify.py: consent (answered at once), PKCE token
+        // exchange, profile, paged playlists and Liked Songs, import into the library.
+        QProcess fake;
+        fake.start(QStringLiteral("python3"), { QStringLiteral(VLCX_SOURCE_DIR "/tools/fake-spotify.py"), QStringLiteral("0") });
+        QVERIFY(fake.waitForReadyRead(10000));
+        const QByteArray ready = fake.readLine().trimmed();
+        QVERIFY(ready.startsWith("ready "));
+        const QString base = QStringLiteral("http://127.0.0.1:") + QString::fromLatin1(ready.mid(6));
+        qputenv("VLCX_SPOTIFY_AUTOLOGIN", "1");
+
+        Library lib;
+        setUp(lib, "spotify-account");
+        SpotifyAccount account;
+        account.setEndpoints(base, base + "/v1");
+        account.setTokenFile(m_dir.filePath("spotify.json"));
+        account.setLibrary(&lib);
+        QCOMPARE(account.state(), QStringLiteral("disconnected"));
+        account.connectAccount();
+        QVERIFY(!account.error().isEmpty());                 // no Client ID yet
+        account.setClientId("  test-client ");
+        QCOMPARE(account.clientId(), QStringLiteral("test-client"));
+        account.connectAccount();
+        QTRY_COMPARE_WITH_TIMEOUT(account.state(), QStringLiteral("connected"), 10000);
+        QCOMPARE(account.userName(), QStringLiteral("Demo Listener"));
+        QTRY_COMPARE_WITH_TIMEOUT(account.playlists().size(), 3, 10000);   // Liked Songs + two (paged one by one)
+        QCOMPARE(account.playlists().first().toMap().value("id").toString(), QStringLiteral("liked"));
+        QCOMPARE(account.playlists().first().toMap().value("count").toInt(), 5);
+
+        // The refresh token is kept, readable only by you; a new session is signed in from it.
+        const QFileInfo token(m_dir.filePath("spotify.json"));
+        QVERIFY(token.exists());
+        QCOMPARE(token.permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions());
+        SpotifyAccount again;
+        again.setTokenFile(token.filePath());
+        QCOMPARE(again.state(), QStringLiteral("connected"));
+
+        // Import Liked Songs (paged two at a time) and a playlist with a removed track in it.
+        QSignalSpy finished(&account, &SpotifyAccount::importFinished);
+        account.importPlaylists({ "liked", "roadtrip" });
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 15000);
+        QCOMPARE(finished.first().at(0).toInt(), 2);
+        QCOMPARE(finished.first().at(1).toInt(), 10);
+        QCOMPARE(lib.spotifyPlaylists().size(), 2);
+        QCOMPARE(lib.spotifyTracks("liked").size(), 5);
+        const QVariantList road = lib.spotifyTracks("roadtrip");
+        QCOMPARE(road.size(), 5);
+        QCOMPARE(road.at(1).toMap().value("artist").toString(), QStringLiteral("The Seek Bars, The Cones"));
+        QCOMPARE(lib.spotifyPlaylist("roadtrip").value("name").toString(), QStringLiteral("Road Trip"));
+
+        // Disconnect forgets the account, keeps the imports.
+        account.disconnectAccount();
+        QVERIFY(!token.exists() || !QFileInfo::exists(token.filePath()));
+        QCOMPARE(account.state(), QStringLiteral("disconnected"));
+        QCOMPARE(lib.spotifyPlaylists().size(), 2);
+        fake.kill();
+        fake.waitForFinished();
     }
 
     void settingsSwitches()

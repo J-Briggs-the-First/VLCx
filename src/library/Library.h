@@ -40,6 +40,8 @@ class Library : public QObject {
     Q_PROPERTY(bool watchEnabled READ watchEnabled WRITE setWatchEnabled NOTIFY optionsChanged)
     // Changes whenever a bookmark is added, renamed or removed (bookmarks don't touch `revision`).
     Q_PROPERTY(int bookmarkRevision READ bookmarkRevision NOTIFY bookmarksChanged)
+    // Changes with likes and Spotify imports (phase 8).
+    Q_PROPERTY(int musicRevision READ musicRevision NOTIFY musicChanged)
 
 public:
     explicit Library(QObject *parent = nullptr);
@@ -118,6 +120,29 @@ public:
     Q_INVOKABLE void removeBookmark(int id);
     int bookmarkRevision() const { return m_bookmarkRevision; }
 
+    // --- Music (phase 8): liked songs and imported Spotify playlists -------------------------------
+    // Locations: "music:liked", "music:playlists", "music:spotify:<playlist id>" (the id "liked" is
+    // Spotify's Liked Songs).
+    Q_INVOKABLE bool isLiked(const QString &path) const;
+    Q_INVOKABLE void setLiked(const QString &path, bool liked);
+    // Saves one imported playlist (replacing an earlier import of it) and matches it to local files.
+    // playlist: { id, name, owner, image, snapshot }; tracks: [{ id, title, artist, album, durationMs, isrc, image }]
+    Q_INVOKABLE void saveSpotifyPlaylist(const QVariantMap &playlist, const QVariantList &tracks);
+    // [{ id, name, owner, image, count, found, check, missing, importedAt }] in Spotify's order
+    Q_INVOKABLE QVariantList spotifyPlaylists() const;
+    Q_INVOKABLE QVariantMap spotifyPlaylist(const QString &id) const;
+    // [{ pos, id, title, artist, album, durationMs, image, path, url, score, state }]; state: found | check | linked | missing
+    Q_INVOKABLE QVariantList spotifyTracks(const QString &playlistId) const;
+    // Re-matches one playlist ("" = all) against the music in the library. Returns how many are found.
+    Q_INVOKABLE int reconcileSpotify(const QString &playlistId = {});
+    Q_INVOKABLE void linkSpotifyTrack(const QString &playlistId, int pos, const QString &localPath);   // "this file"
+    Q_INVOKABLE void confirmSpotifyMatch(const QString &playlistId, int pos);                           // "yes, that one"
+    Q_INVOKABLE void rejectSpotifyMatch(const QString &playlistId, int pos);                            // "not this one"
+    Q_INVOKABLE void removeSpotifyPlaylist(const QString &id);
+    // Local files of a playlist in order, skipping what's missing (for playback).
+    Q_INVOKABLE QList<QUrl> spotifyPlaylistUrls(const QString &playlistId) const;
+    int musicRevision() const { return m_musicRevision; }
+
     // --- Pins (favourite folders and playlists in the navigation) ---
     Q_INVOKABLE QVariantList pins() const;                                 // [{ id, kind, target, label }]
     Q_INVOKABLE void pin(const QString &kind, const QString &target, const QString &label);
@@ -133,6 +158,7 @@ public:
 
 signals:
     void bookmarksChanged();
+    void musicChanged();
     void playerChanged();
     void revisionChanged();
     void scanningChanged();
@@ -185,4 +211,6 @@ private:
     qint64 m_trackedLength = 0;
     QElapsedTimer m_sinceSave;
     int m_bookmarkRevision = 0;
+    int m_musicRevision = 0;
+    void musicBump() { ++m_musicRevision; emit musicChanged(); bump(); }
 };

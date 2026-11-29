@@ -27,7 +27,8 @@ Popup {
     // Actions and browse dialogs used by the rows.
     function actionText(key) {
         return ({ privacy_clearHistory: qsTr("Clear"), privacy_clearRecent: qsTr("Clear"), privacy_clearThumbnails: qsTr("Clear"),
-                  controls_shortcuts: qsTr("Open…"), subtitles_style: qsTr("Open sidebar") })[key] || qsTr("Open")
+                  controls_shortcuts: qsTr("Open…"), subtitles_style: qsTr("Open sidebar"),
+                  library_spotify: app.spotify.state === "connected" ? qsTr("Connected as %1…").arg(app.spotify.userName) : qsTr("Connect…") })[key] || qsTr("Open")
     }
     function runAction(key) {
         switch (key) {
@@ -36,6 +37,7 @@ Popup {
         case "privacy_clearThumbnails": app.act(qsTr("%n thumbnail(s) deleted", "", library.clearThumbnails()), ""); break
         case "controls_shortcuts": app.openShortcuts(); break
         case "subtitles_style": close(); app.openSidebar("subtitles"); break
+        case "library_spotify": close(); app.openSpotify(); break
         }
     }
     function browse(key) {

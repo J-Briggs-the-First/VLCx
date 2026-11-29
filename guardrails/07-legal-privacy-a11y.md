@@ -20,6 +20,13 @@
 
 - **No telemetry, analytics or crash upload.** Crash logs stay local (Settings → General → Diagnostics).
 - Online features (OpenSubtitles search, artwork lookup, update check) are **off until the user enables them**. Each explains what it sends.
+- **Spotify import** (phase 8) follows the same rule:
+  - nothing happens until you connect;
+  - it reads only your name, Liked Songs and playlists (scopes `user-library-read`, `playlist-read-private`, `playlist-read-collaborative`);
+  - sign-in is OAuth with PKCE in your browser: VLCx never sees your password, and there is no client secret;
+  - the refresh token lives in `~/.local/share/VLCx/VLCx/spotify.json` with permissions 0600, and *Disconnect* deletes it;
+  - track and cover pictures load from Spotify's servers only for imported playlists.
+- **No downloading or ripping** of Spotify, YouTube or any other service's audio, ever. It breaks their terms and copies copyrighted music. For gaps, VLCx offers: play it there, link a file you own, or search a store.
 - Watch history, recents and progress stay on this computer. They can be cleared (Settings → Privacy, Library → Recent → ⋯ → Clear history, and ⋯ → Recent media → Clear) and turned off in Settings → Privacy. Thumbnails, seek-bar pictures and waveforms can be cleared there too (Clear thumbnails), and seek-bar pictures switched off. Bookmarks stay until you remove them. With history off, nothing new is written: no progress, no "continue watching".
 - The library only reads the folders you add. It never moves, renames or deletes media files.
 - Network discovery looks only at the local network, only while Library → Network is open, and can be turned off in Settings → Network. Album art comes from the files' own tags; nothing is fetched from the internet.

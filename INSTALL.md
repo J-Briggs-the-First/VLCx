@@ -72,7 +72,8 @@ What VLCx creates as you use it (kept when you uninstall or update):
 | Folder | Contents |
 |---|---|
 | `~/.config/VLCx/` | Settings, keyboard shortcuts, recent media, window size |
-| `~/.local/share/VLCx/VLCx/` | Library database (folders, watch history, playlists, bookmarks) and presets |
+| `~/.local/share/VLCx/VLCx/` | Library database (folders, watch history, playlists, bookmarks, liked songs, Spotify imports) and presets |
+| `~/.local/share/VLCx/VLCx/spotify.json` | Only if you connect Spotify: your sign-in (refresh token), readable only by you. *Disconnect* deletes it |
 | `~/.cache/VLCx/VLCx/` | Thumbnails, seek-bar pictures, waveforms (safe to delete; Settings → Privacy → Clear thumbnails) |
 | `~/Downloads/screenshots/` | Screenshots (Shift+S): the video picture only. Change the folder in Settings → Video → Screenshots |
 
@@ -153,7 +154,7 @@ The steps are the same (`tools/install.sh` skips its package check outside Debia
 | **Arch, Manjaro** | `sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative vlc` |
 | **openSUSE Tumbleweed** (VLC from Packman) | `sudo zypper install gcc-c++ cmake ninja qt6-base-devel qt6-declarative-devel qt6-sql-sqlite vlc-devel` |
 
-VLCx needs **Qt 6.4 or newer** and **libVLC 3.0**. libVLC 4 isn't supported yet ([roadmap](docs/roadmap.md), phase 8).
+VLCx needs **Qt 6.4 or newer** and **libVLC 3.0**. libVLC 4 isn't supported yet ([roadmap](docs/roadmap.md), phase 9).
 
 ---
 

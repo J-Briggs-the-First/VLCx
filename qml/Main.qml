@@ -456,6 +456,30 @@ ApplicationWindow {
 
     // ---- Library and queue (brief §6) --------------------------------------------------------------
     Library { id: library; player: win.player }
+    readonly property alias mediaLibrary: library        // for components that get `app` (Spotify dialog)
+    // Spotify import (phase 8): read-only, off until you connect.
+    SpotifyAccount { id: spotifyAccount; library: library }
+    readonly property alias spotify: spotifyAccount
+    SpotifyDialog { id: spotifyDialog; app: win }
+    function openSpotify() { spotifyDialog.open() }
+    // "Choose the file…" for a Spotify track that wasn't found: link it to a file you have.
+    FileDialog {
+        id: linkFileDialog
+        property string playlistId: ""
+        property int pos: -1
+        title: qsTr("Choose the file for this song")
+        nameFilters: [qsTr("Music (*.mp3 *.flac *.ogg *.opus *.m4a *.aac *.wav *.wma *.aiff *.ape *.mka)"), qsTr("All files (*)")]
+        onAccepted: {
+            library.linkSpotifyTrack(playlistId, pos, AppUtils.localPath(selectedFile))
+            win.act(qsTr("Linked: %1").arg(AppUtils.fileName(selectedFile)), "")
+        }
+    }
+    function linkSpotifyFile(playlistId, pos, title) {
+        linkFileDialog.playlistId = playlistId
+        linkFileDialog.pos = pos
+        linkFileDialog.title = qsTr("Choose the file for “%1”").arg(title)
+        linkFileDialog.open()
+    }
     // Seek-bar pictures and the sound waveform (phase 6), both made in the background and cached.
     SeekPreview {
         id: seekPreview

@@ -17,7 +17,7 @@ Rectangle {
     property string sort: "name"
     property string viewMode: "grid"
     property string songViewMode: "list"   // song lists (album, songs, genre) read best as a list
-    readonly property bool songList: location === "music:songs" || location.startsWith("music:album:") || location.startsWith("music:genre:")
+    readonly property bool songList: location === "music:songs" || location === "music:liked" || location.startsWith("music:album:") || location.startsWith("music:genre:")
     readonly property string effectiveView: songList ? songViewMode : viewMode
     property string filter: ""
 
@@ -26,18 +26,23 @@ Rectangle {
     // Which music tab a location belongs to (brief §6: "songs, albums, artists and genres").
     readonly property string musicTab: location === "music" || location.startsWith("music:album") ? "music:albums"
         : location.startsWith("music:artist") ? "music:artists" : location.startsWith("music:genre") ? "music:genres"
-        : location === "music:songs" ? "music:songs" : "music:folders"
+        : location === "music:songs" ? "music:songs" : location === "music:liked" ? "music:liked"
+        : location === "music:playlists" || location.startsWith("music:spotify:") ? "music:playlists" : "music:folders"
+    readonly property bool musicPlaylists: location === "music:playlists"
+    readonly property bool spotifyPlaylist: location.startsWith("music:spotify:")
+    // Album, artist and liked pages get a big header (cover, details, Play and Shuffle).
+    readonly property bool musicHeader: location.startsWith("music:album:") || location.startsWith("music:artist:") || location === "music:liked"
     readonly property bool isPlaylists: location === "playlists" || location.startsWith("playlist:")
     readonly property bool searching: filter.length > 0 && !isFolderView
     readonly property var items: {
-        library.revision
+        if (library.revision < 0) return []   // a real dependency (a bare read can be compiled away)
         if (searching) return library.search(filter)
         if (location === "recent") return library.history(300)
         if (isFolderView) return library.browse(location, sort, filter)
         return []
     }
     readonly property var crumbs: {
-        library.revision
+        if (library.revision < 0) return []   // a real dependency (a bare read can be compiled away)
         if (isFolderView) return library.breadcrumbs(location)
         const names = { home: qsTr("Home"), network: qsTr("Network"), playlists: qsTr("Playlists"), recent: qsTr("Recent") }
         if (location.startsWith("playlist:")) return [{ name: qsTr("Playlists"), location: "playlists" }, { name: qsTr("Playlist"), location: location }]
@@ -225,7 +230,8 @@ Rectangle {
                 }
 
                 Label {
-                    visible: root.isFolderView || root.location === "recent" || root.searching
+                    // (the playlist pages count their own way)
+                    visible: (root.isFolderView || root.location === "recent" || root.searching) && !root.musicPlaylists && !root.spotifyPlaylist
                     text: qsTr("%n item(s)", "", root.items.length)
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontBody
@@ -307,24 +313,36 @@ Rectangle {
             // Music tabs
             ChipGroup {
                 Layout.fillWidth: false
-                Layout.preferredWidth: 480
+                Layout.preferredWidth: 680
                 Layout.leftMargin: 20
                 Layout.topMargin: 12
                 visible: root.inMusic && !root.searching
-                columns: 5
+                columns: 7
                 model: [
                     { value: "music:albums", label: qsTr("Albums") }, { value: "music:artists", label: qsTr("Artists") },
-                    { value: "music:songs", label: qsTr("Songs") }, { value: "music:genres", label: qsTr("Genres") },
+                    { value: "music:songs", label: qsTr("Songs") }, { value: "music:playlists", label: qsTr("Playlists") },
+                    { value: "music:liked", label: qsTr("Liked") }, { value: "music:genres", label: qsTr("Genres") },
                     { value: "music:folders", label: qsTr("Folders") }
                 ]
                 current: root.musicTab
                 onPicked: (v) => root.go(v)
             }
 
+            MusicHeader {
+                Layout.fillWidth: true
+                visible: root.musicHeader && !root.searching
+                library: root.library
+                app: root.app
+                location: root.location
+                items: root.items
+            }
+
             Loader {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                sourceComponent: root.searching || root.isFolderView || root.location === "recent" ? browse
+                sourceComponent: root.musicPlaylists && !root.searching ? musicPlaylistsPage
+                               : root.spotifyPlaylist && !root.searching ? spotifyPage
+                               : root.searching || root.isFolderView || root.location === "recent" ? browse
                                : root.location === "home" ? home
                                : root.location === "network" ? network
                                : root.isPlaylists ? playlists : browse
@@ -349,6 +367,8 @@ Rectangle {
         }
     }
     Component { id: home; HomePage { library: root.library; app: root.app; menu: itemMenu } }
+    Component { id: musicPlaylistsPage; MusicPlaylistsPage { library: root.library; app: root.app; onOpen: (loc) => root.go(loc) } }
+    Component { id: spotifyPage; SpotifyPlaylistPage { library: root.library; app: root.app; playlistId: root.location.slice(14) } }
     Component { id: network; NetworkPage { library: root.library; app: root.app } }
     Component { id: playlists; PlaylistsPage { library: root.library; app: root.app; menu: itemMenu; location: root.location; viewMode: root.viewMode } }
 }

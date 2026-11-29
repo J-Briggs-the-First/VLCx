@@ -58,17 +58,30 @@ const char *const kMigrations[] = {
     R"(CREATE TABLE bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, time_ms INTEGER NOT NULL,
                                name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
        CREATE INDEX bookmarks_url ON bookmarks(url);)",
+    // v4 (phase 8): liked songs; imported Spotify playlists and their tracks, matched to local files;
+    // manual links ("this file is that track") and rejections, kept across re-imports.
+    R"(CREATE TABLE likes (path TEXT PRIMARY KEY, added_at INTEGER NOT NULL);
+       CREATE TABLE spotify_playlists (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL DEFAULT '',
+                                       image TEXT NOT NULL DEFAULT '', snapshot TEXT NOT NULL DEFAULT '',
+                                       pos INTEGER NOT NULL DEFAULT 0, imported_at INTEGER NOT NULL);
+       CREATE TABLE spotify_tracks (playlist_id TEXT NOT NULL, pos INTEGER NOT NULL, track_id TEXT NOT NULL DEFAULT '',
+                                    title TEXT NOT NULL, artist TEXT NOT NULL DEFAULT '', album TEXT NOT NULL DEFAULT '',
+                                    duration_ms INTEGER NOT NULL DEFAULT 0, isrc TEXT NOT NULL DEFAULT '',
+                                    image TEXT NOT NULL DEFAULT '', local_path TEXT NOT NULL DEFAULT '',
+                                    score REAL NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'missing',
+                                    PRIMARY KEY (playlist_id, pos));
+       CREATE TABLE spotify_links (track_key TEXT PRIMARY KEY, local_path TEXT NOT NULL DEFAULT '', rejected TEXT NOT NULL DEFAULT '');)",
 };
 
 // Columns every media query returns, in this order (see mediaRow()).
 const char *const kMediaColumns =
     "m.path, m.url, m.name, m.kind, m.duration_ms, m.added_at, m.thumb, m.title, m.artist, m.album, "
     "h.position_ms, h.duration_ms, h.watched, h.play_count, h.last_played, h.title, "
-    "m.genre, m.track, m.year, m.album_artist";
+    "m.genre, m.track, m.year, m.album_artist, EXISTS(SELECT 1 FROM likes l WHERE l.path = m.path)";
 const char *const kHistoryColumns =
     "m.path, h.url, m.name, m.kind, m.duration_ms, m.added_at, m.thumb, m.title, m.artist, m.album, "
     "h.position_ms, h.duration_ms, h.watched, h.play_count, h.last_played, h.title, "
-    "m.genre, m.track, m.year, m.album_artist";
+    "m.genre, m.track, m.year, m.album_artist, EXISTS(SELECT 1 FROM likes l WHERE l.path = m.path)";
 
 qint64 now() { return QDateTime::currentSecsSinceEpoch(); }
 
@@ -240,6 +253,7 @@ QVariantMap Library::mediaRow(const QSqlQuery &q) const
         { QStringLiteral("track"), q.value(17).toInt() },
         { QStringLiteral("year"), q.value(18).toString() },
         { QStringLiteral("albumArtist"), q.value(19).toString() },
+        { QStringLiteral("liked"), q.value(20).toBool() },
     };
 }
 
@@ -517,6 +531,11 @@ QVariantList Library::breadcrumbs(const QString &location) const
         const QString rest = location.mid(6);
         const QVariantList music { crumb(tr("Music"), QStringLiteral("music")) };
         if (rest == QLatin1String("songs")) return music + QVariantList { crumb(tr("Songs"), location) };
+        if (rest == QLatin1String("liked")) return music + QVariantList { crumb(tr("Liked songs"), location) };
+        if (rest == QLatin1String("playlists")) return music + QVariantList { crumb(tr("Playlists"), location) };
+        if (rest.startsWith(QLatin1String("spotify:")))
+            return music + QVariantList { crumb(tr("Playlists"), QStringLiteral("music:playlists")),
+                                          crumb(spotifyPlaylist(rest.mid(8)).value(QStringLiteral("name")).toString(), location) };
         if (rest == QLatin1String("artists")) return music + QVariantList { crumb(tr("Artists"), location) };
         if (rest == QLatin1String("genres")) return music + QVariantList { crumb(tr("Genres"), location) };
         if (rest == QLatin1String("folders")) return music + QVariantList { crumb(tr("Folders"), location) };
@@ -1388,6 +1407,8 @@ QVariantList Library::browseMusic(const QString &location, const QString &sort, 
         songsWhere(QStringLiteral("AND %1 = :who").arg(who), { { QStringLiteral(":who"), artist } }, true);
     } else if (rest.startsWith(QLatin1String("genre:"))) {
         songsWhere(QStringLiteral("AND m.genre = :g"), { { QStringLiteral(":g"), rest.mid(6) } }, false);
+    } else if (rest == QLatin1String("liked")) {
+        songsWhere(QStringLiteral("AND m.path IN (SELECT path FROM likes)"), {}, false);
     }
 
     std::sort(groups.begin(), groups.end(), [&sort](const QVariant &va, const QVariant &vb) {

@@ -28,15 +28,18 @@ set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/settings/AppSettings.h ${PROJECT_SOURCE_DIR}/src/settings/AppSettings.cpp
     ${PROJECT_SOURCE_DIR}/src/settings/Hotkeys.h ${PROJECT_SOURCE_DIR}/src/settings/Hotkeys.cpp
     ${PROJECT_SOURCE_DIR}/src/library/Library.h ${PROJECT_SOURCE_DIR}/src/library/Library.cpp
+    ${PROJECT_SOURCE_DIR}/src/library/LibraryMusic.cpp
     ${PROJECT_SOURCE_DIR}/src/library/Thumbnailer.h ${PROJECT_SOURCE_DIR}/src/library/Thumbnailer.cpp
     ${PROJECT_SOURCE_DIR}/src/library/SeekPreview.h ${PROJECT_SOURCE_DIR}/src/library/SeekPreview.cpp
+    ${PROJECT_SOURCE_DIR}/src/music/TrackMatcher.h ${PROJECT_SOURCE_DIR}/src/music/TrackMatcher.cpp
+    ${PROJECT_SOURCE_DIR}/src/music/SpotifyAccount.h ${PROJECT_SOURCE_DIR}/src/music/SpotifyAccount.cpp
 )
 find_package(Qt6 REQUIRED COMPONENTS Gui Network Quick Sql)
 
 foreach(name vlcplayer units library)
     qt_add_executable(tst_${name} tst_${name}.cpp ${VLCX_TESTED_SOURCES})
     target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
-    target_compile_definitions(tst_${name} PRIVATE VLCX_VERSION="${PROJECT_VERSION}")
+    target_compile_definitions(tst_${name} PRIVATE VLCX_VERSION="${PROJECT_VERSION}" VLCX_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     target_link_libraries(tst_${name} PRIVATE
         Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Sql Qt6::Test PkgConfig::LIBVLC)
     add_test(NAME ${name} COMMAND tst_${name})

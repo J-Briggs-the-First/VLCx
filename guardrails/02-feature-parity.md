@@ -60,6 +60,8 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Open playlist files and URLs (.m3u/.m3u8/.pls/.xspf) | Any open route; entries replace the item in the queue, with their titles | §6 | done |
 | Saved playlists | Library → Playlists (create, rename, delete, add from anywhere, remove items) | §6 | done |
 | Media library | Library (Ctrl+L): Home, Videos, Music, Network, Playlists, Recent, Pins; thumbnails, progress, sort, views, search | §6 | done |
+| (VLCx) Music like a streaming app | Music → Albums, Artists, Songs, **Playlists, Liked**, Genres, Folders; album and artist pages with Play/Shuffle; ♥ on songs | §6 | done (0.11.0) |
+| (VLCx) Spotify import | Music → Playlists → Import from Spotify: Liked Songs and playlists rebuilt from local files; gaps in red with Play in Spotify / YouTube Music / choose a file / find in a store | — | done (0.11.0); real-account check by the owner pending |
 | Music by album / artist / genre / song | Library → Music tabs: Albums (default), Artists, Songs, Genres, Folders; cover art; track order | §6 | done |
 | Now playing for audio | Big cover art, title, artist, album; radio “now playing” song | §6 | done |
 | Compact library beside the video | Click the show/folder name at the top | §6 | done |

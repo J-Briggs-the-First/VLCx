@@ -28,7 +28,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.10.0: a complete Linux player that installs like any other app.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
+**v0.11.0: a complete Linux player that installs like any other app, with music like a streaming app and Spotify import.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -82,6 +82,13 @@ The redesign in brief:
 - **One bar on top** (0.10): the top bar is the window's title bar, with minimise, maximise, fullscreen and close, as in `Player.png`. Drag it to move the window; this can be switched off in Settings. The play button and the seek handle are VLC orange.
 - **Opening one file queues the rest of its folder** (top level only, natural order), so the next episode or song follows.
 - **Keyboard shortcuts window** with groups, keycaps, *Find by key* and a *Changed* view.
+- **Title bar:** a folder button; double-click maximises or restores. **↑/↓** change the volume. The pointer hides with the controls. **Screenshots** (Shift+S) of the video only go to Downloads/screenshots.
+
+- **Music, streaming-app style, and Spotify import** (phase 8):
+  - **Music tabs:** Albums, Artists, Songs, **Playlists**, **Liked**, Genres and Folders. Album and artist pages have a large cover, details (years, genres, song count, total time), *Play* and *Shuffle*. A ♥ on any song.
+  - **Import from Spotify** (Music → Playlists, or Settings → Library): connect once (read only, sign-in in your browser), pick Liked Songs and playlists, and VLCx rebuilds them from **your own files**, in Spotify's order, matching by title, artist and length.
+  - **Gaps in red**, each with *Play in Spotify*, *Play in YouTube Music*, *Choose the file…* and *Find it in a store*. Likely matches are amber, for you to confirm. Your choices survive re-syncs.
+  - Nothing is downloaded from Spotify or YouTube (see guardrails/07).
 
 Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 
@@ -239,6 +246,7 @@ src/settings/ AppSettings (schema, values, libVLC options), Hotkeys (remappable 
 src/library/  Library (SQLite: folders, media, history, playlists, streams, pins, bookmarks), Thumbnailer (libVLC frame
               grabs), SeekPreview (seek-bar pictures)
 src/models/   QueueModel, SubtitleCues (subtitle file timing for the timeline)
+src/music/    TrackMatcher (local file ↔ Spotify track), SpotifyAccount (PKCE sign-in, read-only import)
 src/util/     small pure helpers (unit-tested)
 qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/, library/, queue/, settings/
 tests/        QtTest suites run by ctest
@@ -266,11 +274,12 @@ The full plan, with approach, risks and "done when" for each phase, is in [docs/
 | 6 ✓ | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |
 | 7 ✓ | Install on Linux (menu entry, icons, uninstall), VLCx cone icon set, AppImage recipe | — |
 | 0 | Before going public: licence, CI, trademark review with VideoLAN, translations | — |
-| 8 | libVLC 4 engine: zero-copy GPU video, recording, native thumbnails | §2, §3 |
-| 9 | Flatpak (Flathub) and distribution packages (.deb, COPR, AUR) | — |
-| 10 | Windows (MSI, media keys, taskbar controls), then macOS | — |
-| 11 | Android: Qt for Android + libVLC, touch gestures, bottom sheets, MediaSession | §10 |
-| 12 | Web: project site, VLCx Remote (phone browser controls the desktop app); in-browser player as research | — |
+| 8 ✓ | Music, Spotify-style (playlists, artwork, album and artist pages, liked songs) and Spotify import reconciled with local files | §6 |
+| 9 | libVLC 4 engine: zero-copy GPU video, recording, native thumbnails | §2, §3 |
+| 10 | Flatpak (Flathub) and distribution packages (.deb, COPR, AUR) | — |
+| 11 | Windows (MSI, media keys, taskbar controls), then macOS | — |
+| 12 | Android: Qt for Android + libVLC, touch gestures, bottom sheets, MediaSession | §10 |
+| 13 | Web: project site, VLCx Remote (phone browser controls the desktop app); in-browser player as research | — |
 | later | Onboarding, layout editor and profiles, OpenSubtitles (opt-in), disc menus | §4, §10 |
 
 ## Contributing

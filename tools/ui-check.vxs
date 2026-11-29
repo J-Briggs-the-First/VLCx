@@ -398,3 +398,65 @@ shot 41-about-cone
 key Esc
 wait 400
 expect !aboutDialog.opened
+
+# ---------------------------------------------------------------------------------------------
+log 15. Music: Spotify import rebuilt from local files, gaps in red, liked songs, album page
+eval openLibrary("music:playlists")
+wait 900
+expect libraryView.location === "music:playlists"
+shot 42-music-playlists
+eval openSpotify()
+wait 700
+expect spotifyDialog.opened
+expect spotifyDialog.step === "connect"
+eval spotify.clientId = "demo-client"
+wait 300
+shot 43-spotify-connect
+# Connect: the fake consent page sends VLCx straight back (PKCE checked by the fake server)
+click 906 642
+wait 2500
+expect spotify.state === "connected"
+expect spotifyDialog.step === "choose"
+expect spotify.playlists.length === 3
+eval spotifyDialog.toggle("roadtrip", true)
+wait 300
+shot 44-spotify-choose
+click 906 642
+wait 500
+expect spotifyDialog.step === "music"
+click 906 642
+wait 3500
+expect spotifyDialog.step === "done"
+expect library.spotifyPlaylist("roadtrip").missing === 1
+expect library.spotifyPlaylist("roadtrip").check === 1
+expect library.spotifyPlaylist("liked").found === 4
+shot 45-spotify-imported
+click 906 642
+wait 900
+expect !spotifyDialog.opened
+expect libraryView.location === "music:playlists"
+eval libraryView.go("music:spotify:roadtrip")
+wait 1200
+shot 46-spotify-playlist-gaps
+# The likely match: confirm it
+eval library.confirmSpotifyMatch("roadtrip", 3)
+wait 400
+expect library.spotifyPlaylist("roadtrip").check === 0
+expect library.spotifyTracks("roadtrip")[3].state === "linked"
+# Play: the songs you have, in Spotify's order
+click 458 274
+wait 1500
+expect !libraryOpen
+expect player.queueCount === 4
+expect player.title === "01 Highway.mp3" || player.metadata.title === "Highway"
+# Liked songs and an album page
+eval library.setLiked(library.browse("music:songs")[0].path, true)
+eval openLibrary("music:liked")
+wait 900
+expect library.browse("music:liked").length === 1
+eval libraryView.go("music:album:The Seek Bars\tNight Drive")
+wait 1500
+shot 47-music-album
+eval openLibrary("")
+key Esc
+wait 400

@@ -7,6 +7,8 @@
 #include "engine/Waveform.h"
 #include "library/SeekPreview.h"
 #include "models/SubtitleCues.h"
+#include "music/SpotifyAccount.h"
+#include "music/TrackMatcher.h"
 #include "presets/PresetStore.h"
 #include "settings/AppSettings.h"
 #include "settings/Hotkeys.h"
@@ -431,6 +433,68 @@ private slots:
         QCOMPARE(quint8(peaks.at(10)), quint8(255));
         QVERIFY(quint8(peaks.at(19)) > 10 && quint8(peaks.at(19)) < 40);   // square-root curve keeps quiet parts visible
         QVERIFY(Waveform::peaksFromWav("not a wav").isEmpty());
+    }
+
+    void trackMatcherNormalising()
+    {
+        QCOMPARE(TrackMatcher::normalizeTitle("Don't Stop Me Now - Remastered 2011"), QStringLiteral("dont stop me now"));
+        QCOMPARE(TrackMatcher::normalizeTitle("Señorita (feat. Camila Cabello)"), QStringLiteral("senorita"));
+        QCOMPARE(TrackMatcher::normalizeTitle("Blinding Lights [Radio Edit]"), QStringLiteral("blinding lights"));
+        QCOMPARE(TrackMatcher::normalizeTitle("Rock & Roll"), QStringLiteral("rock and roll"));
+        QCOMPARE(TrackMatcher::normalizeTitle("Song ft. Someone"), QStringLiteral("song"));
+        QCOMPARE(TrackMatcher::artistNames("The Weeknd, Daft Punk"), (QStringList { "weeknd", "daft punk" }));
+        QCOMPARE(TrackMatcher::artistNames("Shawn Mendes feat. Camila Cabello"), (QStringList { "shawn mendes", "camila cabello" }));
+        QCOMPARE(TrackMatcher::titleFromFileName("03 - Queen - Don't Stop Me Now.mp3"), QStringLiteral("Don't Stop Me Now"));
+        QCOMPARE(TrackMatcher::artistFromFileName("03 - Queen - Don't Stop Me Now.mp3"), QStringLiteral("Queen"));
+        QCOMPARE(TrackMatcher::titleFromFileName("07. Highway.flac"), QStringLiteral("Highway"));
+        // Different recordings never count as the same song.
+        QVERIFY(TrackMatcher::titleSimilarity("Hurt", "Hurt (Live)") < TrackMatcher::kFound);
+        QCOMPARE(TrackMatcher::titleSimilarity("Hurt - 2002 Remaster", "Hurt"), 1.0);
+    }
+
+    void trackMatcherMatching()
+    {
+        const QVector<MatchTrack> local = {
+            { "/m/queen/dsmn.mp3", "Don't Stop Me Now", "Queen", "Jazz", 209000 },
+            { "/m/queen/dsmn-live.mp3", "Don't Stop Me Now (Live)", "Queen", "Live Killers", 231000 },
+            { "/m/weeknd/bl.flac", "Blinding Lights", "The Weeknd", "After Hours", 200000 },
+            { "/m/other/bl-cover.mp3", "Blinding Lights", "Some Cover Band", "Covers", 185000 },
+            { "/m/untagged/05 - Highway.mp3", "Highway", "", "", 0 },
+        };
+        const TrackMatcher matcher(local);
+        // Remaster suffix on Spotify's side; same length: found, and not the live one.
+        MatchResult r = matcher.best({ "sp1", "Don't Stop Me Now - Remastered 2011", "Queen", "Jazz (2011 Remaster)", 210000 });
+        QCOMPARE(r.state, QStringLiteral("found"));
+        QCOMPARE(r.key, QStringLiteral("/m/queen/dsmn.mp3"));
+        // Same title by two artists: the right artist wins.
+        r = matcher.best({ "sp2", "Blinding Lights", "The Weeknd", "After Hours", 200040 });
+        QCOMPARE(r.key, QStringLiteral("/m/weeknd/bl.flac"));
+        QCOMPARE(r.state, QStringLiteral("found"));
+        // Untagged file, no artist or length known: a likely match the user confirms.
+        r = matcher.best({ "sp3", "Highway", "The Seek Bars", "Night Drive", 30000 });
+        QCOMPARE(r.key, QStringLiteral("/m/untagged/05 - Highway.mp3"));
+        QCOMPARE(r.state, QStringLiteral("check"));
+        // Not in the collection at all.
+        r = matcher.best({ "sp4", "Bohemian Rhapsody", "Queen", "A Night at the Opera", 354000 });
+        QCOMPARE(r.state, QStringLiteral("missing"));
+        QVERIFY(r.key.isEmpty());
+        // Right title, wrong artist and length: not good enough to be "found".
+        r = matcher.best({ "sp5", "Blinding Lights", "Nobody Known", "", 120000 });
+        QVERIFY(r.state != QLatin1String("found"));
+    }
+
+    void spotifyPkceAndLinks()
+    {
+        // RFC 7636 appendix B
+        QCOMPARE(SpotifyAccount::codeChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+                 QStringLiteral("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
+        const QString v = SpotifyAccount::codeVerifier();
+        QCOMPARE(v.size(), 64);
+        QVERIFY(v != SpotifyAccount::codeVerifier());
+        QCOMPARE(SpotifyAccount::spotifyTrackUrl("abc").toString(), QStringLiteral("https://open.spotify.com/track/abc"));
+        QCOMPARE(SpotifyAccount::youTubeMusicSearchUrl("Queen", "Don't Stop Me Now").toString(QUrl::FullyDecoded),
+                 QStringLiteral("https://music.youtube.com/search?q=Queen Don't Stop Me Now"));
+        QCOMPARE(SpotifyAccount::storeSearchUrls("A", "B").size(), 4);
     }
 
     void mediaFiles()
