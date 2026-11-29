@@ -456,6 +456,9 @@ ApplicationWindow {
             Qt.callLater(win.applyFolderPreset)
             Qt.callLater(win.offerResume)
         }
+        // Opening something (file dialog, drop, network, command line…) shows the player; an episode
+        // advancing while you browse the library does not.
+        function onQueueReplaced() { win.closeLibrary() }
     }
 
     // ---- Menus (brief §3) ------------------------------------------------------------------------

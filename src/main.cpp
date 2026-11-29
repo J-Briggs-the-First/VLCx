@@ -1,6 +1,7 @@
 // VLCx - a modern interface for the VLC engine.
 // See README.md and guardrails/ for the rules this code follows.
 
+#include "dev/UiScript.h"
 #include "engine/VlcPlayer.h"
 
 #include <QCommandLineParser>
@@ -67,7 +68,14 @@ int main(int argc, char *argv[])
     const QCommandLineOption addToLibraryOption(QStringLiteral("add-to-library"),
         QStringLiteral("Add <folder> to the library (as videos, or music with --music) and scan it."), QStringLiteral("folder"));
     const QCommandLineOption musicOption(QStringLiteral("music"), QStringLiteral("With --add-to-library: a music folder."));
-    parser.addOptions({ grabOption, grabAfterOption, quitAfterOption, pausedOption, panelOption, addToLibraryOption, musicOption });
+    const QCommandLineOption uiScriptOption(QStringLiteral("ui-script"),
+        QStringLiteral("Drive the UI from a script of input steps and checks, then quit (see tools/ui-check.vxs)."), QStringLiteral("file"));
+    const QCommandLineOption uiOutOption(QStringLiteral("ui-out"), QStringLiteral("Where --ui-script saves screenshots."),
+        QStringLiteral("dir"), QStringLiteral("preview/screens"));
+    const QCommandLineOption uiDemoOption(QStringLiteral("ui-demo"), QStringLiteral("Folder that ${DEMO} means in --ui-script."),
+        QStringLiteral("dir"), QDir::currentPath());
+    parser.addOptions({ grabOption, grabAfterOption, quitAfterOption, pausedOption, panelOption, addToLibraryOption, musicOption,
+                        uiScriptOption, uiOutOption, uiDemoOption });
     parser.process(app);
 
     g_previousHandler = qInstallMessageHandler(messageHandler);
@@ -112,6 +120,17 @@ int main(int argc, char *argv[])
         QTimer::singleShot(1500, &app, [&engine, panel] {
             QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "openPanel", Q_ARG(QVariant, panel));
         });
+    }
+
+    if (parser.isSet(uiScriptOption)) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        auto *script = new UiScript(window, parser.value(uiScriptOption), parser.value(uiOutOption), parser.value(uiDemoOption), &app);
+        QObject::connect(script, &UiScript::finished, &app, [](int failures) {
+            if (g_qmlWarnings > 0)
+                std::fprintf(stderr, "vlcx: %d QML warning(s)\n", g_qmlWarnings);
+            QCoreApplication::exit(failures > 0 || g_qmlWarnings > 0 ? 1 : 0);
+        });
+        script->start();
     }
 
     if (parser.isSet(grabOption)) {

@@ -315,6 +315,7 @@ void VlcPlayer::openUrls(const QList<QUrl> &urls)
     for (const QUrl &url : urls)
         m_queue.append({ url, {}, {} });
     emit queueChanged();
+    emit queueReplaced();
     playIndex(0);
 }
 
@@ -326,6 +327,7 @@ void VlcPlayer::playList(const QList<QUrl> &urls, int start)
     for (const QUrl &url : urls)
         m_queue.append({ url, {}, {} });
     emit queueChanged();
+    emit queueReplaced();
     playIndex(std::clamp(start, 0, int(urls.size()) - 1));
 }
 
@@ -335,6 +337,7 @@ void VlcPlayer::openWithOptions(const QUrl &url, const QString &title, const QSt
         return;
     m_queue = { { url, title, options } };
     emit queueChanged();
+    emit queueReplaced();
     playIndex(0);
 }
 

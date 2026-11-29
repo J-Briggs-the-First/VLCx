@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Ubuntu 24.04 ships Qt 6.4.2 and libVLC 3.0.20 - that is the baseline (guardrails/05-architecture.md).
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Sql)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Sql Test)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBVLC REQUIRED IMPORTED_TARGET libvlc>=3.0)
 
@@ -18,6 +18,7 @@ qt_standard_project_setup()
 
 qt_add_executable(vlcx
     src/main.cpp
+    src/dev/UiScript.h src/dev/UiScript.cpp   # --ui-script: scripted UI checks (tools/ui-check.vxs)
 )
 
 set_source_files_properties(qml/Theme.qml qml/Icons.qml
@@ -103,7 +104,7 @@ qt_add_qml_module(vlcx
 target_compile_definitions(vlcx PRIVATE VLCX_VERSION="${PROJECT_VERSION}")
 target_include_directories(vlcx PRIVATE src src/engine src/presets src/models src/library)
 target_link_libraries(vlcx PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Sql
+    Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Test
     PkgConfig::LIBVLC
 )
 

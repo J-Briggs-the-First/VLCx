@@ -267,6 +267,7 @@ signals:
     void errorStringChanged();
     void endReached();
     void navigationChanged();   // queueIndex, canNext, canPrevious
+    void queueReplaced();       // something new was opened (not an edit, not advancing)
     void metadataChanged();
     void tracksChanged();
     void audioDevicesChanged();

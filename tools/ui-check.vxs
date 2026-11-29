@@ -1,0 +1,193 @@
+# VLCx UI check: drives the real app with real input events, checks state, saves screenshots.
+# Run with tools/ui-check.sh (builds a demo library first). Window is 1280×720; coordinates match it.
+
+# ---------------------------------------------------------------------------------------------
+log 1. Player: resume prompt, hotkeys, OSD
+open ${DEMO}/Videos/Shows/The Wand/S01/The_Wand_S01E04.mp4
+wait 2500
+expect player.playing
+expect !libraryOpen
+expect resumePrompt.visible
+shot 01-player-resume-prompt
+click 231 652
+wait 900
+expect !resumePrompt.visible
+expect player.time > 40000
+key Space
+wait 500
+expect !player.playing
+shot 02-paused-with-osd
+key Space
+wait 400
+expect player.playing
+key Ctrl+Up
+key Ctrl+Up
+wait 300
+expect player.volume === 110
+key M
+expect player.muted
+key M
+expect !player.muted
+key Alt+Left
+wait 400
+shot 03-jump-osd
+
+# ---------------------------------------------------------------------------------------------
+log 2. Tracks and menus
+open ${DEMO}/multi.mkv
+wait 2000
+click 1188 702
+wait 500
+expect controlBar.popupOpen
+shot 04-track-popup-subtitles
+click 1000 577
+wait 400
+expect player.trackName(player.subtitleTracks, player.subtitleTrack).indexOf("Spanish") >= 0
+key Esc
+wait 300
+expect !controlBar.popupOpen
+key B
+wait 400
+expect player.trackName(player.audioTracks, player.audioTrack).indexOf("French") >= 0
+shot 05-audio-track-hotkey-osd
+rclick 640 300
+wait 500
+expect contextMenu.opened
+shot 06-right-click-menu
+key Esc
+wait 300
+key Menu
+wait 500
+move 605 486
+wait 900
+shot 07-right-click-video-submenu
+key Esc
+key Esc
+wait 300
+expect !contextMenu.opened
+
+# ---------------------------------------------------------------------------------------------
+log 3. Fullscreen, Hide UI
+key F
+wait 600
+expect fullscreen
+key Esc
+wait 600
+expect !fullscreen
+key Ctrl+\
+wait 400
+expect uiHidden
+shot 08-hide-ui
+key Ctrl+\
+wait 300
+expect !uiHidden
+
+# ---------------------------------------------------------------------------------------------
+log 4. Media sidebar
+key Ctrl+E
+wait 600
+expect rightPanel === "sidebar"
+shot 09-sidebar-subtitles
+click 970 22
+wait 1500
+shot 10-sidebar-video-looks
+click 1169 180
+wait 800
+expect player.adjust.saturation > 1.4
+shot 11-sidebar-vivid-applied
+eval player.resetAdjust()
+click 1040 22
+wait 600
+shot 12-sidebar-audio-eq
+key H
+key H
+wait 300
+expect player.subtitleDelay === 100
+key Ctrl+E
+wait 400
+expect rightPanel === ""
+
+# ---------------------------------------------------------------------------------------------
+log 5. Queue: drag to reorder
+eval player.playList(library.mediaUrlsUnder("${DEMO}/Videos/Shows/The Wand/S01").slice(4, 8), 0)
+wait 1500
+click 1256 702
+wait 600
+expect rightPanel === "queue"
+expect queueModel.count === 4
+shot 13-queue-panel
+drag 861 154 861 60
+wait 800
+expect player.queueItems()[0].title === "The_Wand_S01E07.mp4"
+expect player.queueItems()[1].title === "The_Wand_S01E05.mp4"
+shot 14-queue-after-drag
+click 1256 702
+wait 400
+
+# ---------------------------------------------------------------------------------------------
+log 6. Library: browse to a season and binge it
+key Ctrl+L
+wait 1200
+expect libraryOpen
+shot 15-library-home
+click 115 98
+wait 1200
+shot 16-library-videos
+click 617 180
+wait 1000
+click 358 180
+wait 1000
+click 358 180
+wait 2500
+shot 17-library-season-grid
+click 358 385
+wait 2000
+expect !libraryOpen
+expect player.title === "The_Wand_S01E05.mp4"
+expect player.queueCount === 8
+shot 18-playing-from-library
+
+# ---------------------------------------------------------------------------------------------
+log 7. Compact folder panel (click the show name)
+click 640 16
+wait 1200
+expect rightPanel === "folder"
+shot 19-folder-panel
+key Esc
+wait 300
+
+# ---------------------------------------------------------------------------------------------
+log 8. Menus and dialogs
+click 46 16
+wait 500
+expect moreMenu.opened
+shot 20-more-menu
+click 100 122
+wait 600
+expect networkDialog.opened
+type rtsp://camera.local/live
+wait 300
+shot 21-network-dialog
+key Esc
+wait 400
+key Ctrl+R
+wait 600
+expect convertDialog.opened
+shot 22-convert-dialog
+key Esc
+wait 400
+
+# ---------------------------------------------------------------------------------------------
+log 9. Music
+open ${DEMO}/Music/Night Drive/01 Highway.mp3
+wait 2500
+expect player.metadata.artist === "The Seek Bars"
+shot 23-now-playing
+key Ctrl+L
+wait 800
+click 115 136
+wait 1500
+shot 24-library-music-albums
+click 1015 162
+wait 1000
+shot 25-library-network
