@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.9.0
+    VERSION 0.10.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -57,6 +57,7 @@ qt_add_qml_module(vlcx
         qml/controls/ConeVolume.qml
         qml/controls/ControlBar.qml
         qml/controls/TopBar.qml
+        qml/controls/WindowEdges.qml
         qml/controls/Osd.qml
         qml/controls/EmptyState.qml
         qml/controls/TrackRow.qml
@@ -111,7 +112,6 @@ qt_add_qml_module(vlcx
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutsDialog.qml
     RESOURCES
-        resources/branding/vlcx-64.png     # top bar and About (tools/make-icons.py)
         resources/branding/vlcx-256.png    # window and taskbar icon
 )
 

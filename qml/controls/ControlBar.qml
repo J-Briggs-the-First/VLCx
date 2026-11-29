@@ -81,7 +81,7 @@ Rectangle {
             chapters: root.player.chapters
             bookmarks: root.bookmarks
             peaks: root.showWave && root.waveform && root.waveform.ready && width > 0
-                   ? (root.waveform.revision, root.waveform.peaks(Math.floor(width / waveStep))) : []
+                   ? (root.waveform.revision >= 0 ? root.waveform.peaks(Math.floor(width / waveStep)) : []) : []
         }
 
         Label {

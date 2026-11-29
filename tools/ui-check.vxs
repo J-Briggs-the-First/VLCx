@@ -248,26 +248,39 @@ log 11. Keyboard shortcuts
 key F1
 wait 700
 expect shortcutsDialog.opened
-click 575 98
+shot 30-shortcuts-dialog
+# Find by key: press M, see what it does
+click 1018 98
+wait 300
+expect shortcutsDialog.findingKey
+key M
+wait 400
+expect shortcutsDialog.keyFilter === "M"
+expect shortcutsDialog.shown.length === 1
+shot 31-shortcuts-find-by-key
+eval shortcutsDialog.keyFilter = ""
+# Search, click Mute's row and press U: no conflict, so it is taken at once
+click 750 98
 type mute
 wait 400
-# Click Mute's key and press U: no conflict, so it is taken at once
-click 888 185
+expect shortcutsDialog.shown.length === 1
+click 700 141
 wait 300
 expect shortcutsDialog.capturing === "vol-mute"
 key U
-wait 300
+wait 400
 expect Hotkeys.keys.vol_mute === "U"
+expect shortcutsDialog.changedCount === 1
 # Taking Stop's key shows the conflict bar instead
-click 888 185
+click 700 141
 wait 300
 key S
 wait 300
 expect shortcutsDialog.conflictWith === "stop"
-shot 30-shortcut-conflict
-eval shortcutsDialog.conflictWith = ""
-eval shortcutsDialog.pendingKey = ""
-eval shortcutsDialog.capturing = ""
+shot 32-shortcut-conflict
+key Esc
+wait 400
+expect shortcutsDialog.conflictWith === ""
 key Esc
 wait 500
 expect !shortcutsDialog.opened
@@ -297,7 +310,7 @@ key Ctrl+B
 wait 400
 expect bookmarks.length === 1
 expect bookmarks[0].name === "Bookmark 1"
-shot 31-bookmark-added
+shot 33-bookmark-added
 # Pointing at the seek bar shows a picture of that moment and the chapter it's in.
 move 600 702
 wait 4000
@@ -305,14 +318,14 @@ move 604 702
 wait 800
 expect seekPreview.readyCount >= 4
 expect controlBar.seekBar.hovering
-shot 32-seek-preview
+shot 34-seek-preview
 click 604 702
 wait 500
 expect player.chapter === 1
 key Shift+N
 wait 500
 expect player.chapter === 2
-shot 33-chapter-osd
+shot 35-chapter-osd
 key Shift+P
 wait 400
 expect player.chapter === 1
@@ -320,7 +333,7 @@ expect player.chapter === 1
 eval openSidebar("playback")
 wait 600
 expect sidebarOpen
-shot 34-sidebar-bookmarks
+shot 36-sidebar-bookmarks
 click 1010 472
 wait 500
 expect player.time >= 2900 && player.time < 3600
@@ -335,12 +348,12 @@ eval openSidebar("subtitles")
 wait 4000
 expect sidebar.timelineShown
 expect waveform.ready
-shot 35-subtitle-timeline
+shot 37-subtitle-timeline
 # Drag the strip right: every line shows later.
 drag 1000 560 1100 560
 wait 400
 expect player.subtitleDelay > 2000
-shot 36-timeline-dragged
+shot 38-timeline-dragged
 eval player.subtitleDelay = 0
 key Ctrl+E
 wait 400
@@ -352,15 +365,17 @@ expect waveOnBar
 expect waveform.ready
 move 420 702
 wait 600
-shot 37-waveform-music
+shot 39-waveform-music
 eval AppSettings.set("interface_waveform", "off")
 
 # ---------------------------------------------------------------------------------------------
-log 14. The VLCx cone: top bar and About (via the "⋯" menu)
+log 14. The title bar (cone, menu, window buttons) and About
 key Esc
 wait 300
 move 46 16
 wait 400
+expect topBar.windowControls
+shot 40-title-bar
 click 46 16
 wait 500
 expect moreMenu.opened
@@ -368,7 +383,7 @@ eval moreMenu.close()
 eval showAbout()
 wait 700
 expect aboutDialog.opened
-shot 38-about-cone
+shot 41-about-cone
 key Esc
 wait 400
 expect !aboutDialog.opened

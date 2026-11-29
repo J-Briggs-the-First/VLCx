@@ -88,6 +88,8 @@ const QList<QVariantMap> &schema()
                    tr("Add the shortcut to each message, e.g. “Volume 80 % · Ctrl+↑”, so you learn the keys as you go."), "bool", true);
         l << entry("interface_miniPlayer", "interface", "Library", tr("Keep playing in a mini player while browsing"),
                    tr("When you open the library during playback, the video continues in a small window in the corner."), "bool", true);
+        l << entry("interface_ownTitleBar", "interface", "Window", tr("Use VLCx's title bar"),
+                   tr("The bar at the top holds the menu, library, title and the window buttons, so there's one bar instead of two. Drag it to move the window. Turn off to use your desktop's title bar."), "bool", true);
         l << entry("interface_fullscreenOnStart", "interface", "Window", tr("Start videos in fullscreen"),
                    tr("Go fullscreen as soon as something starts playing."), "bool", false);
         l << entry("interface_pauseOnMinimize", "interface", "Window", tr("Pause when the window is minimised"),
@@ -128,6 +130,9 @@ const QList<QVariantMap> &schema()
         l << choice(entry("playback_resume", "playback", "Continue where you left off", tr("When an item was left part-way"),
                           tr("VLCx remembers where you stopped. Ask shows “Continue from 12:34?” above the play button."), "choice", "ask"),
                     { { "ask", tr("Ask") }, { "always", tr("Always continue") }, { "never", tr("Always start over") } });
+        l << choice(entry("playback_folderQueue", "playback", "Queue", tr("When you open one file, queue the rest of its folder"),
+                          tr("Opening one episode or song also queues the other files beside it (not in subfolders), in order, so playback can carry on. The library does this for seasons and albums already."), "choice", "sameKind"),
+                    { { "sameKind", tr("Files of the same kind") }, { "all", tr("Everything playable") }, { "off", tr("Just that file") } });
         l << entry("playback_autoAdvance", "playback", "Queue", tr("Play the next item automatically"),
                    tr("When an item ends, start the next one in the queue."), "bool", true);
         l << choice(entry("playback_loop", "playback", "Queue", tr("Repeat at start"),

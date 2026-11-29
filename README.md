@@ -8,7 +8,7 @@
 
 VLCx is a new desktop front-end built on **libVLC**, the playback engine inside VLC media player. Because it uses VLC's own engine, it plays exactly what VLC plays. The difference is the interface: VLCx replaces VLC's dense menus and cockpit-style preferences with a quiet, modern UI that keeps VLC's personality (the orange accent, rectangular controls, and the play button on the left).
 
-> VLCx is an independent project. It is **not affiliated with or endorsed by VideoLAN**. "VLC" and the cone logo are VideoLAN trademarks. VLCx's cone icon is its own drawing, a nod to VLC (see [guardrails/07](guardrails/07-legal-privacy-a11y.md#trademarks)).
+> VLCx is an independent project. It is **not affiliated with or endorsed by VideoLAN**. "VLC" and the cone logo are VideoLAN trademarks. VLCx's cone is Juxtopposed's redesign of it from her Figma file (see [guardrails/07](guardrails/07-legal-privacy-a11y.md#trademarks)).
 
 ## Where the idea comes from
 
@@ -28,7 +28,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.9.0: a complete Linux player that installs like any other app.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
+**v0.10.0: a complete Linux player that installs like any other app.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -77,8 +77,11 @@ The redesign in brief:
 
 - **Install and identity** (phase 7):
   - **Installs like any other app** ([INSTALL.md](INSTALL.md)): an applications-menu entry, *Open with* for video and music files, a `vlcx` command and a clean uninstall, without sudo.
-  - **VLCx's own cone:** an original, flat traffic cone in VLC's orange, made for every size and platform (app icon, favicon, Windows, macOS, Android), shown in the top bar and About.
+  - **The cone:** Juxtopposed's redesigned cone from the Figma file, in VLC orange, made for every size and platform (app icon, favicon, Windows, macOS, Android). In the app it takes the accent colour.
   - **Portable AppImage** recipe (`tools/package-appimage.sh`).
+- **One bar on top** (0.10): the top bar is the window's title bar, with minimise, maximise, fullscreen and close, as in `Player.png`. Drag it to move the window; this can be switched off in Settings. The play button and the seek handle are VLC orange.
+- **Opening one file queues the rest of its folder** (top level only, natural order), so the next episode or song follows.
+- **Keyboard shortcuts window** with groups, keycaps, *Find by key* and a *Changed* view.
 
 Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 

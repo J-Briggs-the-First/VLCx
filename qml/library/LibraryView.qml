@@ -135,7 +135,7 @@ Rectangle {
                 }
                 Repeater {
                     id: pinRepeater
-                    model: { root.library.revision; return root.library.pins() }
+                    model: root.library.revision >= 0 ? root.library.pins() : []
                     delegate: NavItem {
                         required property var modelData
                         iconName: modelData.kind === "playlist" ? "queue" : modelData.kind === "stream" ? "network" : "pin"
@@ -277,7 +277,7 @@ Rectangle {
                         VMenuItem { text: qsTr("Add all to queue"); iconName: "addQueue"; enabled: root.isFolderView && root.location !== "videos"
                                     onTriggered: root.app.queueItem({ type: "folder", path: root.location, location: root.location }, false) }
                         VMenuItem {
-                            readonly property bool pinned: { root.library.revision; return root.library.isPinned("folder", root.location) }
+                            readonly property bool pinned: root.library.revision >= 0 && root.library.isPinned("folder", root.location)
                             enabled: root.location.startsWith("/")
                             text: pinned ? qsTr("Unpin this folder") : qsTr("Pin this folder")
                             iconName: "pin"
@@ -291,7 +291,7 @@ Rectangle {
                         ChoiceMenu {
                             title: qsTr("Remove a folder")
                             iconName: "close"
-                            model: { root.library.revision; return root.library.roots }
+                            model: root.library.revision >= 0 ? root.library.roots : []
                             valueRole: "path"
                             textRole: "path"
                             emptyText: qsTr("No folders")

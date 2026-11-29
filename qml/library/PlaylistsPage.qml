@@ -15,9 +15,9 @@ Item {
     property string viewMode: "list"
 
     readonly property int playlistId: location.startsWith("playlist:") ? parseInt(location.split(":")[1]) : -1
-    readonly property var all: { library.revision; return library.playlists() }
+    readonly property var all: library.revision >= 0 ? library.playlists() : []
     readonly property var current: all.find(p => p.id === playlistId) || null
-    readonly property var entries: { library.revision; return playlistId >= 0 ? library.playlistItems(playlistId) : [] }
+    readonly property var entries: library.revision >= 0 ? playlistId >= 0 ? library.playlistItems(playlistId) : [] : []
 
     // --- All playlists
     ColumnLayout {

@@ -14,10 +14,10 @@ Flickable {
     required property var app
     required property ItemMenu menu
 
-    readonly property var continuing: { library.revision; return library.continueWatching(20) }
-    readonly property var added: { library.revision; return library.recentlyAdded(20) }
-    readonly property var lists: { library.revision; return library.playlists() }
-    readonly property var savedStreams: { library.revision; return library.streams() }
+    readonly property var continuing: library.revision >= 0 ? library.continueWatching(20) : []
+    readonly property var added: library.revision >= 0 ? library.recentlyAdded(20) : []
+    readonly property var lists: library.revision >= 0 ? library.playlists() : []
+    readonly property var savedStreams: library.revision >= 0 ? library.streams() : []
 
     contentHeight: column.implicitHeight + 32
     clip: true

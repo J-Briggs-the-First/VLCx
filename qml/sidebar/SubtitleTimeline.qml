@@ -99,7 +99,7 @@ ColumnLayout {
             id: wave
             anchors.fill: parent
             readonly property var values: root.waveform && root.waveform.ready && width > 0
-                                          ? (root.waveform.revision, root.waveform.range(root.from, root.to, Math.floor(width / 3))) : []
+                                          ? (root.waveform.revision >= 0 ? root.waveform.range(root.from, root.to, Math.floor(width / 3)) : []) : []
             onValuesChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d")

@@ -18,6 +18,15 @@
 - **Right:** cone volume, then audio, subtitles, settings, queue. Fullscreen stays reachable from the top-right and from F or a double-click.
 - Do not add an icon to the bar unless most users need it. Everything else goes in the right-click menu, the "⋯" menu or the sidebar ([`06`](06-new-features-gate.md)).
 
+## Title bar (VLCx's own window frame)
+
+The top bar **is** the window's title bar (`Player.png`): cone, ⋯, library, "folder › title", then minimise, maximise, fullscreen and close. There is one bar, not a desktop title bar with VLCx's bar beneath it.
+- Drag empty parts of the bar to move the window, which the window manager carries out (snapping and workspaces work). Double-click to maximise.
+- Resize from the window edges. A hairline border gives the frameless window an edge.
+- Close turns red on hover, like every desktop's close button.
+- Like the bottom bar, it hides during playback and returns when the pointer comes near (brief §2), including in fullscreen, where the window buttons give way to the exit-fullscreen button.
+- **Settings → Interface → Window → "Use VLCx's title bar"** (on by default) switches back to the desktop's own title bar for anyone who prefers it, or for desktops without move and resize support.
+
 ## Show and hide
 
 - Both bars are visible while paused, while the pointer is over a bar, and for **2 s** after the mouse moves.
@@ -78,7 +87,8 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 ## Library, queue and resume (brief §6)
 
 - **Opening the library:** the library button in the top bar, or **Ctrl+L**. With nothing playing, VLCx starts on the library's Home. While the library is open, the video plays on as a mini player above the bar; click it, or press Esc, to return.
-- **Playing from the library:** this queues the rest of that list after the item, so the next episode follows. *Play next* and *Add to queue* are on every item's menu (right-click or ⋯).
+- **Playing from the library:** this queues the rest of that list after the item, so the next episode follows.
+- **Opening one file** (file dialog, drag-and-drop, *Open with*, the command line, recent media): the other playable files **in that folder only** (not subfolders) are queued around it in natural order, and playback starts at the chosen file. Previous and Next then work through the folder. By default only files of the same kind are queued (videos with videos, music with music). Settings → Playback → Queue offers "Everything playable" and "Just that file". Opening several files queues exactly those. *Play next* and *Add to queue* are on every item's menu (right-click or ⋯).
 - **Compact library:** clicking the show/folder name at the top opens it beside the video, so you never have to leave the video.
 - **Right-hand panels:** the sidebar (Ctrl+E), the queue and the folder panel share the right side, and one opens at a time.
 - **Resume:** "Continue from 12:34?" sits right above the play button, not in a far corner, and waits 15 s with a visible countdown. It is offered when an item was left between 30 s and 92 %. Watched means 92 % or the end was reached.

@@ -491,6 +491,49 @@ private slots:
         b.stop();
     }
 
+    void folderQueue()
+    {
+        // A folder with episodes, a song, a text file, and a subfolder that must be left alone.
+        QDir dir(m_dir.filePath("Show"));
+        QVERIFY(dir.mkpath("Extras"));
+        for (const char *name : { "Ep 1.mkv", "Ep 2.mkv", "Ep 10.mkv", "theme.mp3", "notes.txt", "Extras/Ep 3.mkv" }) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        auto names = [](const QList<QUrl> &urls) {
+            QStringList out;
+            for (const QUrl &u : urls)
+                out << u.fileName();
+            return out;
+        };
+        int index = -1;
+        const QUrl ep2 = QUrl::fromLocalFile(dir.filePath("Ep 2.mkv"));
+        QCOMPARE(names(VlcPlayer::folderSiblings(ep2, "sameKind", &index)), (QStringList { "Ep 1.mkv", "Ep 2.mkv", "Ep 10.mkv" }));
+        QCOMPARE(index, 1);
+        QCOMPARE(names(VlcPlayer::folderSiblings(ep2, "all", &index)), (QStringList { "Ep 1.mkv", "Ep 2.mkv", "Ep 10.mkv", "theme.mp3" }));
+        QCOMPARE(names(VlcPlayer::folderSiblings(ep2, "off", &index)), QStringList { "Ep 2.mkv" });
+        QCOMPARE(names(VlcPlayer::folderSiblings(QUrl::fromLocalFile(dir.filePath("theme.mp3")), "sameKind", &index)), QStringList { "theme.mp3" });
+        QCOMPARE(VlcPlayer::folderSiblings(QUrl("http://example.invalid/live.m3u8"), "all", &index).size(), 1);
+
+        // The player: opening one real file queues its playable neighbours and starts at it.
+        QDir clips(m_dir.filePath("Clips"));
+        QVERIFY(clips.mkpath("."));
+        for (const char *name : { "a 1.mkv", "a 2.mkv", "a 3.mkv" })
+            QVERIFY(QFile::copy(m_short, clips.filePath(name)));
+        VlcPlayer player;
+        player.openUrls({ QUrl::fromLocalFile(clips.filePath("a 2.mkv")) });
+        QCOMPARE(player.queueCount(), 1);                       // off by default in the engine
+        player.setFolderQueue("sameKind");
+        player.openUrls({ QUrl::fromLocalFile(clips.filePath("a 2.mkv")) });
+        QCOMPARE(player.queueCount(), 3);
+        QCOMPARE(player.queueIndex(), 1);
+        QVERIFY(player.canNext() && player.canPrevious());
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        player.openUrls({ QUrl::fromLocalFile(clips.filePath("a 1.mkv")), QUrl::fromLocalFile(clips.filePath("a 3.mkv")) });
+        QCOMPARE(player.queueCount(), 2);                       // several files: exactly those
+        player.stop();
+    }
+
     void chaptersAndSubtitleFiles()
     {
         // A copy of the fixture with three named chapters, and subtitle files beside it.

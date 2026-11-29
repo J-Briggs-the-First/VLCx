@@ -12,7 +12,7 @@ Item {
     required property Library library
     required property var app
     readonly property NetworkBrowser net: app.network
-    readonly property var saved: { library.revision; return library.streams() }
+    readonly property var saved: library.revision >= 0 ? library.streams() : []
     readonly property url parsed: AppUtils.mediaUrlFromText(urlField.text)
 
     // Browsing state: a trail of { name, url }; empty = the overview.
@@ -212,7 +212,7 @@ Item {
                             }
                             IconButton { iconName: "addQueue"; tip: qsTr("Add to queue"); onClicked: root.app.player.enqueue([row.modelData.url]) }
                             IconButton {
-                                readonly property bool pinned: { root.library.revision; return root.library.isPinned("stream", row.modelData.url.toString()) }
+                                readonly property bool pinned: root.library.revision >= 0 && root.library.isPinned("stream", row.modelData.url.toString())
                                 iconName: "pin"
                                 active: pinned
                                 tip: pinned ? qsTr("Unpin") : qsTr("Pin to sidebar")

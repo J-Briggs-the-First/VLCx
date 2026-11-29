@@ -96,6 +96,9 @@ class VlcPlayer : public QObject {
     // Options added to every item opened (":network-caching=…").
     Q_PROPERTY(QStringList mediaOptions READ mediaOptions WRITE setMediaOptions NOTIFY mediaOptionsChanged)
     Q_PROPERTY(bool autoAdvance READ autoAdvance WRITE setAutoAdvance NOTIFY autoAdvanceChanged)
+    // Opening one local file also queues the playable files beside it (top level only, natural order),
+    // starting at that file: "off" | "sameKind" (videos with videos, music with music) | "all".
+    Q_PROPERTY(QString folderQueue READ folderQueue WRITE setFolderQueue NOTIFY folderQueueChanged)
     Q_PROPERTY(bool rememberRecent READ rememberRecentEnabled WRITE setRememberRecent NOTIFY rememberRecentChanged)
     // Log file for the playback engine ("" = no log); level: "errors" | "warnings" | "everything".
     Q_PROPERTY(QString logFile READ logFile WRITE setLogFile NOTIFY logChanged)
@@ -191,6 +194,11 @@ public:
     void setMediaOptions(const QStringList &options);
     bool autoAdvance() const { return m_autoAdvance; }
     void setAutoAdvance(bool on);
+    QString folderQueue() const { return m_folderQueue; }
+    void setFolderQueue(const QString &mode);
+    // The files openUrls() queues for one file (exposed for tests): the file's folder, not its
+    // subfolders, in natural order; *index is the file's place. Just the file when there's nothing to add.
+    static QList<QUrl> folderSiblings(const QUrl &file, const QString &mode, int *index);
     bool rememberRecentEnabled() const { return m_rememberRecent; }
     void setRememberRecent(bool on);
     QString logFile() const { return m_logFile; }
@@ -332,6 +340,7 @@ signals:
     void engineOptionsChanged();
     void mediaOptionsChanged();
     void autoAdvanceChanged();
+    void folderQueueChanged();
     void rememberRecentChanged();
     void logChanged();
     void chaptersChanged();
@@ -428,6 +437,7 @@ private:
     QStringList m_engineOptions;
     QStringList m_mediaOptions;
     bool m_autoAdvance = true;
+    QString m_folderQueue = QStringLiteral("off");   // Main binds Settings → Playback (default "sameKind")
     bool m_rememberRecent = true;
     QString m_logFile;
     QString m_logLevel = QStringLiteral("errors");

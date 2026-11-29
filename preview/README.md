@@ -1,8 +1,8 @@
-# VLCx: progress preview (v0.9.0)
+# VLCx: progress preview (v0.10.0)
 
 These screenshots were taken from the real app by [`tools/ui-check.sh`](../tools/ui-check.sh). The script builds a demo library (a show with eight episodes, a film, two music albums and a clip with two audio and two subtitle tracks), then drives VLCx on a virtual X11 display with real keyboard and mouse input: clicks, right-clicks, hover, drags and hotkeys. It checks the app's state after each step and saves a screenshot.
 
-**Result: 79 of 79 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
+**Result: 86 of 86 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
 
 To run it yourself:
 
@@ -34,7 +34,9 @@ The script never touches your own settings, library or speakers. The design refe
 | Subtitle timeline and waveform | Sidebar → Subtitles shows the subtitle file's lines over the sound (the demo's sound comes in bursts exactly where the lines are). Dragging the strip 100 px to the right delays every line by about 2.6 s. A music track shows its waveform on the seek bar. |
 | Identity | The top bar shows the VLCx cone. The "⋯" menu opens, and About shows the cone, version 0.9.0, the design credit and the trademark note. |
 | Install (outside the check) | `tools/install.sh --prefix <scratch>` installs the binary, menu entry, icons and metainfo; the installed `vlcx` runs on its own; `--uninstall` removes it all. |
-| Shortcuts | F1 opens the Keyboard shortcuts dialog. Searching "mute", clicking Mute's key and pressing U remaps it. Pressing S (used by Stop) shows the conflict bar instead of taking it. After closing the dialog, **U mutes** and the menus show U; resetting brings back M. |
+| Title bar | The top bar is the window's title bar, with minimise, maximise, fullscreen and close (close turns red on hover). Not checkable on the virtual display: moving and maximising need a window manager, so try them on a real desktop. |
+| Folder queue | Opening one episode queues the rest of its season folder (same kind, natural order), so Previous and Next work straight away. |
+| Shortcuts | F1 opens the Keyboard shortcuts dialog. *Find by key* with M shows just Mute. Searching "mute", clicking Mute's row and pressing U remaps it, and the Changed group shows 1. Pressing S (used by Stop) shows the conflict bar instead of taking it. After closing the dialog, **U mutes** and the menus show U; resetting brings back M. |
 
 ### 🟡 Built and covered by automated tests, but not checked against real hardware or services here
 
@@ -117,13 +119,14 @@ Plans and "done when" for each: [docs/roadmap.md](../docs/roadmap.md).
 |---|---|
 | ![Settings](screens/26-settings-general.jpg) **Settings** (Ctrl+P), compare `Settings - global.png`: categories on the left, basics first, ⓘ on every setting | ![Light theme](screens/27-settings-light-blue.jpg) **Light** theme with the **blue** accent |
 | ![Search](screens/28-settings-search.jpg) **Search** across every page; each result names its page and section | ![Player light](screens/29-player-light.jpg) The player in the light theme |
-| ![Shortcut conflict](screens/30-shortcut-conflict.jpg) **Keyboard shortcuts** (F1): taking a key that is already used asks first | |
+| ![Shortcuts](screens/30-shortcuts-dialog.jpg) **Keyboard shortcuts** (F1): groups on the left, keys as keycaps | ![Find by key](screens/31-shortcuts-find-by-key.jpg) **Find by key:** press M to see what it does |
+| ![Shortcut conflict](screens/32-shortcut-conflict.jpg) Taking a key that is already used asks first | ![Title bar](screens/40-title-bar.jpg) **One bar on top:** cone, menu, library, title, and the window buttons |
 
 ### Seek bar, bookmarks, chapters and timeline
 
 | | |
 |---|---|
-| ![Bookmark added](screens/31-bookmark-added.jpg) **Ctrl+B** adds a bookmark instantly | ![Seek preview](screens/32-seek-preview.jpg) **Pointing at the seek bar:** a picture of that moment, its time and chapter; chapters are gaps in the bar, the bookmark an accent tick |
-| ![Chapter OSD](screens/33-chapter-osd.jpg) **Shift+N** jumps to the next chapter | ![Sidebar bookmarks](screens/34-sidebar-bookmarks.jpg) **Sidebar → Playback:** chapters (the playing one highlighted) and bookmarks |
-| ![Subtitle timeline](screens/35-subtitle-timeline.jpg) **Subtitle timeline:** each line over the sound; here they line up | ![Timeline dragged](screens/36-timeline-dragged.jpg) After **dragging** the strip: every line 2.6 s later, out of step with the sound |
-| ![Music waveform](screens/37-waveform-music.jpg) **Sound waveform** on the seek bar for music | ![About](screens/38-about-cone.jpg) **About** with VLCx's own cone (also in the top bar, the menu and the taskbar) |
+| ![Bookmark added](screens/33-bookmark-added.jpg) **Ctrl+B** adds a bookmark instantly | ![Seek preview](screens/34-seek-preview.jpg) **Pointing at the seek bar:** a picture of that moment, its time and chapter; chapters are gaps in the bar, the bookmark an accent tick |
+| ![Chapter OSD](screens/35-chapter-osd.jpg) **Shift+N** jumps to the next chapter | ![Sidebar bookmarks](screens/36-sidebar-bookmarks.jpg) **Sidebar → Playback:** chapters (the playing one highlighted) and bookmarks |
+| ![Subtitle timeline](screens/37-subtitle-timeline.jpg) **Subtitle timeline:** each line over the sound; here they line up | ![Timeline dragged](screens/38-timeline-dragged.jpg) After **dragging** the strip: every line 2.6 s later, out of step with the sound |
+| ![Music waveform](screens/39-waveform-music.jpg) **Sound waveform** on the seek bar for music | ![About](screens/41-about-cone.jpg) **About** with VLCx's own cone (also in the top bar, the menu and the taskbar) |

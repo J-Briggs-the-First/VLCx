@@ -17,6 +17,11 @@ ApplicationWindow {
     minimumHeight: 360
     visible: true
     color: Theme.video
+    // VLCx's own title bar (brief §2, "Player.png"): the top bar is the frame. Settings → Interface.
+    readonly property bool ownFrame: cfg.interface_ownTitleBar !== false
+    flags: ownFrame ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+    readonly property bool maximized: visibility === Window.Maximized
+    function toggleMaximized() { if (maximized) showNormal(); else showMaximized() }
     title: player.hasMedia ? player.title + " — VLCx" : "VLCx"
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontBody
@@ -87,7 +92,7 @@ ApplicationWindow {
 
     // ---- Bookmarks and chapters (brief §8) -------------------------------------------------------
     // Bookmarks of what is playing, kept in the library database: [{ id, time, name }].
-    readonly property var bookmarks: (library.bookmarkRevision, player.hasMedia ? library.bookmarks(player.currentUrl) : [])
+    readonly property var bookmarks: (library.bookmarkRevision >= 0 ? player.hasMedia ? library.bookmarks(player.currentUrl) : [] : [])
     function addBookmark() {
         if (!player.hasMedia) return
         const id = library.addBookmark(player.currentUrl, player.time, "")
@@ -372,6 +377,11 @@ ApplicationWindow {
             folderActive: win.rightPanel === "folder"
             onLibraryClicked: win.toggleLibrary()
             onTitleClicked: { win.closeLibrary(); win.togglePanel("folder") }
+            windowControls: win.ownFrame
+            maximized: win.maximized
+            onMinimizeClicked: win.showMinimized()
+            onMaximizeClicked: win.toggleMaximized()
+            onCloseClicked: win.close()
         }
 
         ControlBar {
@@ -490,6 +500,7 @@ ApplicationWindow {
     Binding { target: win.player; property: "engineOptions"; value: AppSettings.engineArguments }
     Binding { target: win.player; property: "mediaOptions"; value: AppSettings.mediaOptions }
     Binding { target: win.player; property: "autoAdvance"; value: win.cfg.playback_autoAdvance }
+    Binding { target: win.player; property: "folderQueue"; value: win.cfg.playback_folderQueue }
     Binding { target: win.player; property: "rememberRecent"; value: win.cfg.privacy_recent }
     Binding { target: win.player; property: "logLevel"; value: win.cfg.general_logDetail }
     Binding { target: win.player; property: "logFile"; value: win.cfg.general_log ? win.cfg.general_logFile : "" }
@@ -625,6 +636,8 @@ ApplicationWindow {
     CaptureDialog { id: captureDialog; player: win.player }
     ConvertDialog { id: convertDialog; player: win.player; converter: converter }
     AboutDialog { id: aboutDialog }
+    // Resize grips and hairline border for VLCx's own frame (windowed only).
+    WindowEdges { active: win.ownFrame && win.visibility === Window.Windowed }
 
     // ---- Hotkeys: VLC's keys by default, remappable in Settings → Controls (F1) -------------------
     readonly property var hk: Hotkeys.keys

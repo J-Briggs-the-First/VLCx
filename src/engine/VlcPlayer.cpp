@@ -334,6 +334,15 @@ void VlcPlayer::openUrls(const QList<QUrl> &urls)
 {
     if (urls.isEmpty())
         return;
+    // One file opened (file dialog, drop, Open with, recent media): keep going with the rest of its folder.
+    if (urls.size() == 1 && m_folderQueue != QLatin1String("off")) {
+        int start = 0;
+        const QList<QUrl> folder = folderSiblings(urls.first(), m_folderQueue, &start);
+        if (folder.size() > 1) {
+            playList(folder, start);
+            return;
+        }
+    }
     cancelRestore();
     m_queue.clear();
     for (const QUrl &url : urls)
@@ -922,6 +931,49 @@ QString VlcPlayer::mediaKind(const QString &fileName)
 bool VlcPlayer::isMediaFile(const QString &fileName)
 {
     return !mediaKind(fileName).isEmpty();
+}
+
+void VlcPlayer::setFolderQueue(const QString &mode)
+{
+    const QString m = (mode == QLatin1String("all") || mode == QLatin1String("sameKind")) ? mode : QStringLiteral("off");
+    if (m == m_folderQueue)
+        return;
+    m_folderQueue = m;
+    emit folderQueueChanged();
+}
+
+QList<QUrl> VlcPlayer::folderSiblings(const QUrl &file, const QString &mode, int *index)
+{
+    *index = 0;
+    const QFileInfo info(file.isLocalFile() ? file.toLocalFile() : QString());
+    const QString kind = info.isFile() ? mediaKind(info.fileName()) : QString();
+    if (kind.isEmpty() || mode == QLatin1String("off"))   // streams, playlists, unknown files: as they are
+        return { file };
+
+    QStringList names;
+    const QStringList entries = info.dir().entryList(QDir::Files | QDir::Readable);   // this folder only
+    for (const QString &name : entries) {
+        if (names.size() >= 5000)
+            break;
+        const QString k = mediaKind(name);
+        if (!k.isEmpty() && (mode == QLatin1String("all") || k == kind))
+            names.append(name);
+    }
+    if (!names.contains(info.fileName()))
+        names.append(info.fileName());
+    QCollator collator;   // natural order: "Episode 2" before "Episode 10"
+    collator.setNumericMode(true);
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(names.begin(), names.end(), [&](const QString &a, const QString &b) { return collator.compare(a, b) < 0; });
+
+    QList<QUrl> urls;
+    urls.reserve(names.size());
+    for (const QString &name : std::as_const(names)) {
+        if (name == info.fileName())
+            *index = int(urls.size());
+        urls.append(QUrl::fromLocalFile(info.dir().absoluteFilePath(name)));
+    }
+    return urls;
 }
 
 int VlcPlayer::openFolder(const QUrl &folder)

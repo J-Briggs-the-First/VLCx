@@ -54,25 +54,35 @@ These tokens were sampled from the Figma exports in [`assets/`](../assets) (Juxt
 - **Two-tone** (grey outline plus orange fill detail) only in menus and lists where the icon is a label, not a button (`right-click menu.png`).
 - Stroke style: 1.5 px at 20 px, square caps, slightly rounded joins. Icons are **original SVG path data** in [`qml/Icons.qml`](../qml/Icons.qml), drawn by `controls/Icon.qml` with Qt Quick Shapes (no SVG plugin needed). Do not copy VideoLAN artwork ([`07`](07-legal-privacy-a11y.md)).
 
-## App mark: the VLCx cone
+## App mark: Juxtopposed's cone
 
-VLC's identity *is* the orange traffic cone, so VLCx keeps a cone, **drawn fresh** rather than copied:
-- flat, with two facets (lit left, shaded right);
-- a rounded tip and two reflective bands;
-- a slim base in the app's neutral greys;
-- no gradients or outlines.
+VLC's identity *is* the orange traffic cone. VLCx uses **Juxtopposed's redesigned cone** from the Figma file (top-left of every player frame; CC BY 4.0, adapted):
+- one flat colour;
+- three pieces: a rounded tip, a middle band and a flared base;
+- two stripes cut out as arcs that sag towards the middle, like a real cone seen from slightly above.
+
+**In the app the cone takes the accent colour**, orange by default, as it turns pink or purple in her other frames.
 
 | Use | File (from `tools/make-icons.py`) |
 |---|---|
-| App icon (Linux hicolor 16–1024 px, scalable SVG) | `resources/branding/hicolor/`, `vlcx.svg` |
-| ≤ 32 px (one band, so it stays readable) | `vlcx-small.svg`, the 16–32 px PNGs |
-| Symbolic (GNOME, monochrome, recoloured by the theme) | `vlcx-symbolic.svg` |
-| In the app: top bar (20 px), About (64 px), window icon | `vlcx-64.png`, `vlcx-256.png` (Qt resources) |
+| In the app: title bar (20 px), About (64 px) | the vector `cone` in `qml/Icons.qml` (`make-icons.py --qml`), drawn in `Theme.accent` |
+| App icon (Linux hicolor 16–1024 px, scalable SVG) | `resources/branding/hicolor/`, `vlcx.svg`, in VLC orange `#D37918` |
+| Symbolic (GNOME, monochrome) | `vlcx-symbolic.svg` |
+| Window and taskbar icon | `vlcx-256.png` (Qt resource) |
 | Windows, macOS | `vlcx.ico` (16–256), `vlcx.icns` |
-| Web | `web/favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192/512.png`, maskable, `site.webmanifest` |
-| Android | `android/ic_launcher_foreground.png` (108 dp, safe zone), background, round |
+| Web | the cone on the app's dark tile: `web/favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, `icon-192/512.png`, maskable, `site.webmanifest` |
+| Android | `android/ic_launcher_foreground.png` (108 dp, safe zone), dark background, round |
 
-Colours: lit `#F7911E`, shade `#DE7410`, bands `#FBF7F1` / `#E4DDD2`, base `#363636` / `#4C4C4C`. These are slightly richer than the UI accent so the icon holds on light docks. Change the icon **only** in `tools/make-icons.py`, then regenerate. Never hand-edit the outputs, and never import VideoLAN's icon files ([`07`](07-legal-privacy-a11y.md#trademarks)).
+The geometry was measured from her 4K export (`assets/Player-4.png`) and lives only in `tools/make-icons.py`. Change it there and regenerate; never hand-edit the outputs, and never import VideoLAN's icon files ([`07`](07-legal-privacy-a11y.md#trademarks)).
+
+## Accent-coloured controls
+
+As in `Player-1.png` and `Player-3.png`, three controls carry the accent (VLC orange by default):
+- **Play/pause:** a rounded rectangle filled with the accent, with a dark glyph.
+- **Seek bar:** the current-position handle is the accent, and the played part is a deep shade of it (`Theme.accentSoft`). With the sound waveform on, the played part is drawn in the accent.
+- **Volume cone:** fills with the accent.
+
+Everything else stays neutral grey, so the accent marks only "what's playing and where".
 
 ## Motion
 

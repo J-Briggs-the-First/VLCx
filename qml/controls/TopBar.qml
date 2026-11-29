@@ -3,8 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import VLCx
 
-// Top row: menu, "folder › title" (later: click to open the library, brief §6), fullscreen.
-// It auto-hides with the bottom bar and stays reachable in fullscreen (brief §2).
+// Top row, and the window's title bar ("Player.png"): cone, menu, library, "folder › title" (click: the
+// folder beside the video, brief §6), then minimise, maximise, fullscreen and close. Drag it to move the
+// window, double-click to maximise. It auto-hides with the bottom bar and stays reachable in
+// fullscreen (brief §2). With Settings → Interface → "Use VLCx's title bar" off, the desktop draws the
+// frame and the window buttons here are hidden.
 Rectangle {
     id: root
 
@@ -17,30 +20,46 @@ Rectangle {
     signal titleClicked()
     property bool libraryOpen: false
     property bool folderActive: false
+    property bool windowControls: false     // VLCx draws the window frame
+    property bool maximized: false
+    signal minimizeClicked()
+    signal maximizeClicked()
+    signal closeClicked()
 
     implicitHeight: Theme.barHeight - 4
     color: Theme.surface
 
     HoverHandler { id: hover }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+    // Title-bar behaviour on the empty parts of the bar: drag moves the window (the window manager does
+    // the move, so snapping and workspaces work), double-click maximises.
+    DragHandler {
+        enabled: root.windowControls && !root.fullscreen
+        target: null
+        grabPermissions: PointerHandler.CanTakeOverFromAnything
+        onActiveChanged: if (active) root.Window.window.startSystemMove()
+    }
+    TapHandler {
+        enabled: root.windowControls && !root.fullscreen
+        onDoubleTapped: root.maximizeClicked()
+    }
 
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 8
-        anchors.rightMargin: 8
+        anchors.rightMargin: root.windowControls && !root.fullscreen ? 0 : 8
         spacing: 6
 
-        // App mark: VLCx's own cone (resources/branding, drawn by tools/make-icons.py; guardrails/07).
-        Image {
+        // App mark: Juxtopposed's cone, in the accent colour as in her frames (guardrails/03 "App mark").
+        Icon {
             objectName: "appMark"
-            source: "qrc:/qt/qml/VLCx/resources/branding/vlcx-64.png"
-            sourceSize: Qt.size(64, 64)
+            name: "cone"
+            size: 20
+            color: Theme.accent
             Layout.preferredWidth: 20
             Layout.preferredHeight: 20
             Layout.alignment: Qt.AlignVCenter
             Layout.leftMargin: 2
-            smooth: true
-            mipmap: true
             Accessible.name: "VLCx"
         }
 
@@ -83,10 +102,62 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        IconButton {
+        WindowButton {
+            visible: root.windowControls && !root.fullscreen
+            objectName: "minimizeButton"
+            iconName: "winMinimize"
+            tip: qsTr("Minimise")
+            onClicked: root.minimizeClicked()
+        }
+        WindowButton {
+            visible: root.windowControls && !root.fullscreen
+            objectName: "maximizeButton"
+            iconName: root.maximized ? "winRestore" : "winMaximize"
+            tip: root.maximized ? qsTr("Restore") : qsTr("Maximise")
+            onClicked: root.maximizeClicked()
+        }
+        WindowButton {
+            objectName: "fullscreenButton"
             iconName: root.fullscreen ? "fullscreenExit" : "fullscreen"
-            tip: (root.fullscreen ? qsTr("Exit fullscreen") + "  ·  Esc" : qsTr("Fullscreen") + "  ·  F")
+            tip: (root.fullscreen ? qsTr("Exit fullscreen") + "  ·  Esc" : qsTr("Fullscreen") + "  ·  " + Hotkeys.labels.fullscreen)
             onClicked: root.toggleFullscreen()
+        }
+        WindowButton {
+            visible: root.windowControls && !root.fullscreen
+            objectName: "closeButton"
+            iconName: "close"
+            danger: true
+            tip: qsTr("Close") + "  ·  " + Hotkeys.labels.quit
+            onClicked: root.closeClicked()
+        }
+    }
+
+    // Flat, full-height buttons like a title bar's; close turns red on hover.
+    component WindowButton: AbstractButton {
+        id: wb
+        property string iconName
+        property string tip
+        property bool danger: false
+        Layout.preferredWidth: 38
+        Layout.fillHeight: true
+        Layout.topMargin: -1
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+        Accessible.name: tip
+        ToolTip.visible: hovered && !danger
+        ToolTip.delay: 600
+        ToolTip.text: tip
+        background: Rectangle {
+            color: wb.danger && (wb.hovered || wb.pressed) ? (wb.pressed ? "#A3241A" : "#C42B1C")
+                 : wb.pressed ? Theme.track : wb.hovered ? Theme.raised : "transparent"
+        }
+        contentItem: Item {
+            Icon {
+                anchors.centerIn: parent
+                name: wb.iconName
+                size: 16
+                color: wb.danger && wb.hovered ? "#FFFFFF" : (wb.hovered ? Theme.textStrong : Theme.text)
+            }
         }
     }
 }

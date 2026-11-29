@@ -57,7 +57,8 @@ Item {
             width: Math.max(0, Math.min(1, root.shownPosition)) * parent.width
             height: parent.height
             radius: Theme.radiusSm
-            color: mouse.containsMouse || root.dragging ? Qt.lighter(Theme.track, 1.25) : Theme.track
+            // The played part: a deep shade of the accent ("Player-1.png"); a little brighter on hover.
+            color: mouse.containsMouse || root.dragging ? Qt.lighter(Theme.accentSoft, 1.35) : Theme.accentSoft
         }
 
         // Waveform: the whole wave in the track colour, and the played part over it, clipped.
@@ -78,7 +79,7 @@ Item {
                 id: wavePlayed
                 width: well.width
                 height: well.height
-                property color colour: mouse.containsMouse || root.dragging ? Theme.textStrong : Theme.handle
+                property color colour: mouse.containsMouse || root.dragging ? Qt.lighter(Theme.accent, 1.15) : Theme.accent
                 onColourChanged: requestPaint()
                 onPaint: root.paintWave(getContext("2d"), width, height, colour)
             }
@@ -104,7 +105,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             x: Math.max(0, Math.min(parent.width - width, Math.max(0, Math.min(1, root.shownPosition)) * parent.width - width / 2))
             radius: 1
-            color: root.hasWave ? Theme.accent : Theme.handle
+            color: Theme.accent   // the current position: VLC orange (or the chosen accent)
         }
     }
 
@@ -162,7 +163,7 @@ Item {
         readonly property real pointerX: root.dragging ? root._dragPosition * root.width : mouse.mouseX
         readonly property real ms: mouse.fraction(pointerX) * root.length
         readonly property string frame: root.preview && root.preview.available && visible
-                                        ? (root.preview.revision, root.preview.frameAt(ms)) : ""
+                                        ? (root.preview.revision >= 0 ? root.preview.frameAt(ms) : "") : ""
         readonly property string caption: root.bookmarkNear(pointerX) || root.chapterAt(ms)
         visible: (mouse.containsMouse || root.dragging) && root.length > 0
         width: Math.max(timeLabel.implicitWidth, picture.visible ? picture.width : 0, captionLabel.visible ? Math.min(captionLabel.implicitWidth, 220) : 0) + 12

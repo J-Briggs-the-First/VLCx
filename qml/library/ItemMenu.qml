@@ -37,7 +37,7 @@ VMenu {
     ChoiceMenu {
         title: qsTr("Add to playlist")
         iconName: "queue"
-        model: { root.library.revision; return root.library.playlists() }
+        model: root.library.revision >= 0 ? root.library.playlists() : []
         valueRole: "id"
         emptyText: qsTr("No playlists yet")
         onChosen: (id) => root.app.addToPlaylist(id, root.item)
@@ -55,7 +55,7 @@ VMenu {
     VMenuItem {
         visible: root.item.type === "folder"
         height: visible ? implicitHeight : 0
-        readonly property bool pinned: { root.library.revision; return root.library.isPinned("folder", root.item.path || "") }
+        readonly property bool pinned: root.library.revision >= 0 && root.library.isPinned("folder", root.item.path || "")
         text: pinned ? qsTr("Unpin from sidebar") : qsTr("Pin to sidebar")
         iconName: "pin"
         onTriggered: pinned ? root.library.unpin("folder", root.item.path) : root.library.pin("folder", root.item.path, root.item.name)
