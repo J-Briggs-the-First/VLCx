@@ -36,10 +36,10 @@ class VlcPlayer : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY mediaChanged)
     Q_PROPERTY(QString folderName READ folderName NOTIFY mediaChanged)
     Q_PROPERTY(QUrl currentUrl READ currentUrl NOTIFY mediaChanged)
-    Q_PROPERTY(int queueIndex READ queueIndex NOTIFY mediaChanged)
+    Q_PROPERTY(int queueIndex READ queueIndex NOTIFY navigationChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueChanged)
-    Q_PROPERTY(bool canPrevious READ canPrevious NOTIFY mediaChanged)
-    Q_PROPERTY(bool canNext READ canNext NOTIFY mediaChanged)
+    Q_PROPERTY(bool canPrevious READ canPrevious NOTIFY navigationChanged)
+    Q_PROPERTY(bool canNext READ canNext NOTIFY navigationChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
 
     // Tracks (brief §3). Each list holds { id: int, name: string }; id -1 means "Off".
@@ -173,9 +173,17 @@ public slots:
     // Replaces the queue with these items and plays the first one.
     void openUrls(const QList<QUrl> &urls);
     void openUrl(const QUrl &url) { openUrls({ url }); }
+    // Replaces the queue with these items and plays the one at `start` (library: play an episode, queue its season).
+    void playList(const QList<QUrl> &urls, int start);
     // Opens one item with a display title and libVLC media options (capture devices, network tweaks).
     void openWithOptions(const QUrl &url, const QString &title, const QStringList &options);
     void enqueue(const QList<QUrl> &urls);
+    // Inserts right after the current item ("Play next").
+    void playNext(const QList<QUrl> &urls);
+    // Queue editing for the queue panel. The current item can be moved but not removed.
+    void moveQueueItem(int from, int to);
+    bool removeQueueItem(int index);
+    void clearQueue(); // keeps the current item
     void playIndex(int index);
     void play();
     void pause();
@@ -200,6 +208,8 @@ public:
     Q_INVOKABLE bool addSubtitleFile(const QUrl &url);
     // Name of the selected track in a list, for the OSD.
     Q_INVOKABLE QString trackName(const QVariantList &tracks, int id) const;
+    // Snapshot of the queue: [{ url, title }]
+    Q_INVOKABLE QVariantList queueItems() const;
 
     // Sleep timer: minutes > 0 pauses after that long; -1 pauses at the end of the current item; 0 cancels.
     Q_INVOKABLE void setSleepTimer(int minutes);
@@ -239,6 +249,8 @@ public:
     Q_INVOKABLE int openFolder(const QUrl &folder);
     // True if the file name looks like audio or video VLCx can open from a folder scan.
     Q_INVOKABLE static bool isMediaFile(const QString &fileName);
+    // "video", "audio" or "" from the file extension.
+    Q_INVOKABLE static QString mediaKind(const QString &fileName);
 
 signals:
     void mediaChanged();
@@ -250,6 +262,7 @@ signals:
     void mutedChanged();
     void errorStringChanged();
     void endReached();
+    void navigationChanged();   // queueIndex, canNext, canPrevious
     void tracksChanged();
     void audioDevicesChanged();
     void delaysChanged();

@@ -312,6 +312,17 @@ void VlcPlayer::openUrls(const QList<QUrl> &urls)
     playIndex(0);
 }
 
+void VlcPlayer::playList(const QList<QUrl> &urls, int start)
+{
+    if (urls.isEmpty())
+        return;
+    m_queue.clear();
+    for (const QUrl &url : urls)
+        m_queue.append({ url, {}, {} });
+    emit queueChanged();
+    playIndex(std::clamp(start, 0, int(urls.size()) - 1));
+}
+
 void VlcPlayer::openWithOptions(const QUrl &url, const QString &title, const QStringList &options)
 {
     if (!url.isValid())
@@ -332,7 +343,74 @@ void VlcPlayer::enqueue(const QList<QUrl> &urls)
     if (wasEmpty)
         playIndex(0);
     else
-        emit mediaChanged(); // canNext may have changed
+        emit navigationChanged();
+}
+
+void VlcPlayer::playNext(const QList<QUrl> &urls)
+{
+    if (urls.isEmpty())
+        return;
+    if (m_index < 0) {
+        enqueue(urls);
+        return;
+    }
+    for (int i = 0; i < urls.size(); ++i)
+        m_queue.insert(m_index + 1 + i, { urls.at(i), {}, {} });
+    emit queueChanged();
+    emit navigationChanged();
+}
+
+void VlcPlayer::moveQueueItem(int from, int to)
+{
+    const int n = int(m_queue.size());
+    if (from < 0 || to < 0 || from >= n || to >= n || from == to)
+        return;
+    m_queue.move(from, to);
+    if (m_index == from)
+        m_index = to;
+    else if (from < m_index && to >= m_index)
+        --m_index;
+    else if (from > m_index && to <= m_index)
+        ++m_index;
+    emit queueChanged();
+    emit navigationChanged();
+}
+
+bool VlcPlayer::removeQueueItem(int index)
+{
+    if (index < 0 || index >= m_queue.size() || index == m_index)
+        return false;
+    m_queue.removeAt(index);
+    if (index < m_index)
+        --m_index;
+    emit queueChanged();
+    emit navigationChanged();
+    return true;
+}
+
+void VlcPlayer::clearQueue()
+{
+    if (m_index >= 0) {
+        const QueueEntry current = m_queue.at(m_index);
+        m_queue = { current };
+        m_index = 0;
+    } else {
+        m_queue.clear();
+    }
+    emit queueChanged();
+    emit navigationChanged();
+}
+
+QVariantList VlcPlayer::queueItems() const
+{
+    QVariantList out;
+    out.reserve(m_queue.size());
+    for (const QueueEntry &e : m_queue) {
+        const QString name = e.title.isEmpty() ? e.url.fileName(QUrl::FullyDecoded) : e.title;
+        out.append(QVariantMap { { QStringLiteral("url"), e.url },
+                                 { QStringLiteral("title"), name.isEmpty() ? e.url.toDisplayString() : name } });
+    }
+    return out;
 }
 
 void VlcPlayer::playIndex(int index)
@@ -377,6 +455,7 @@ void VlcPlayer::playIndex(int index)
     if (entry.options.isEmpty()) // capture devices and the like are not "recent media"
         rememberRecent(entry.url, title());
     emit mediaChanged();
+    emit navigationChanged();
     emit timeChanged();
     emit lengthChanged();
 
@@ -742,7 +821,7 @@ void VlcPlayer::setLoopMode(const QString &mode)
         return;
     m_loopMode = m;
     emit playlistModeChanged();
-    emit mediaChanged(); // canNext / canPrevious
+    emit navigationChanged();
 }
 
 QString VlcPlayer::cycleLoopMode()
@@ -758,7 +837,7 @@ void VlcPlayer::setShuffle(bool shuffle)
         return;
     m_shuffle = shuffle;
     emit playlistModeChanged();
-    emit mediaChanged();
+    emit navigationChanged();
 }
 
 void VlcPlayer::setStereoMode(int mode)
@@ -773,17 +852,23 @@ void VlcPlayer::setStereoMode(int mode)
 
 // ---- Folders, playlists, recent ----------------------------------------------------------
 
-bool VlcPlayer::isMediaFile(const QString &fileName)
+QString VlcPlayer::mediaKind(const QString &fileName)
 {
-    static const QSet<QString> extensions {
-        // video
+    static const QSet<QString> video {
         "3g2", "3gp", "asf", "avi", "divx", "f4v", "flv", "m2ts", "m2v", "m4v", "mkv", "mov", "mp4", "mpeg",
         "mpg", "mts", "mxf", "ogm", "ogv", "rm", "rmvb", "ts", "vob", "webm", "wmv",
-        // audio
+    };
+    static const QSet<QString> audio {
         "aac", "ac3", "aif", "aiff", "alac", "ape", "dts", "flac", "m4a", "mka", "mp2", "mp3", "mpc", "oga",
         "ogg", "opus", "wav", "wma", "wv",
     };
-    return extensions.contains(QFileInfo(fileName).suffix().toLower());
+    const QString ext = QFileInfo(fileName).suffix().toLower();
+    return video.contains(ext) ? QStringLiteral("video") : audio.contains(ext) ? QStringLiteral("audio") : QString();
+}
+
+bool VlcPlayer::isMediaFile(const QString &fileName)
+{
+    return !mediaKind(fileName).isEmpty();
 }
 
 int VlcPlayer::openFolder(const QUrl &folder)

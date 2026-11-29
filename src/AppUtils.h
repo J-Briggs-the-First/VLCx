@@ -31,4 +31,10 @@ public:
     Q_INVOKABLE static QUrl localFileUrl(const QString &path) { return QUrl::fromLocalFile(path); }
     Q_INVOKABLE static QString localPath(const QUrl &url) { return url.isLocalFile() ? url.toLocalFile() : url.toString(); }
     Q_INVOKABLE QString version() const;
+    // The folder holding a local file URL ("" for streams).
+    Q_INVOKABLE static QString folderOf(const QUrl &url);
+    // Common places to offer when the library is empty.
+    Q_INVOKABLE static QString standardFolder(const QString &kind); // "videos" | "music"
+    // "3 min ago", "yesterday", "12 Mar" for a time in seconds since the epoch.
+    Q_INVOKABLE static QString timeAgo(qint64 secs);
 };

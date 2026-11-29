@@ -1,0 +1,144 @@
+#pragma once
+
+// Library - the media library (brief §6) on SQLite: folders you add (Videos or Music), their media,
+// watch history and progress ("continue where you left off"), playlists, saved network streams and
+// pins. QML reads it through invokables returning plain lists; `revision` changes when lists should
+// be re-read. Scanning runs on a worker thread; artwork comes from Thumbnailer.
+
+#include <QDateTime>
+#include <QElapsedTimer>
+#include <QObject>
+#include <QPointer>
+#include <QSet>
+#include <QString>
+#include <QUrl>
+#include <QVariantList>
+#include <QtQml/qqmlregistration.h>
+
+#include "engine/VlcPlayer.h"
+
+class Thumbnailer;
+
+class Library : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+
+    Q_PROPERTY(VlcPlayer *player READ player WRITE setPlayer NOTIFY playerChanged)
+    Q_PROPERTY(QString databasePath READ databasePath WRITE setDatabasePath NOTIFY revisionChanged)
+    Q_PROPERTY(QString thumbnailDirectory READ thumbnailDirectory WRITE setThumbnailDirectory NOTIFY revisionChanged)
+    Q_PROPERTY(QVariantList roots READ roots NOTIFY revisionChanged)      // [{ path, kind, name, count }]
+    Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
+    Q_PROPERTY(bool empty READ empty NOTIFY revisionChanged)              // no folders added yet
+
+public:
+    explicit Library(QObject *parent = nullptr);
+    ~Library() override;
+
+    VlcPlayer *player() const { return m_player; }
+    void setPlayer(VlcPlayer *player);
+    QString databasePath() const { return m_dbPath; }
+    void setDatabasePath(const QString &path);   // tests use a temporary file
+    QString thumbnailDirectory() const { return m_thumbDir; }
+    void setThumbnailDirectory(const QString &dir);
+    QVariantList roots() const;
+    bool scanning() const { return m_scanning; }
+    int revision() const { return m_revision; }
+    bool empty() const;
+
+    // --- Folders ---
+    Q_INVOKABLE bool addRoot(const QUrl &folder, const QString &kind); // kind: "video" | "music"
+    Q_INVOKABLE void removeRoot(const QString &path);
+    Q_INVOKABLE void rescan();
+
+    // --- Browsing ---
+    // location: "videos", "music" (that section's folders) or an absolute folder path.
+    // sort: "name" | "added" | "duration" | "unwatched" | "watched" | "recent". filter: substring of the name.
+    // Items: { type: "folder", path, name, count, watchedCount } or
+    //        { type: "media", path, url, name, kind, durationMs, positionMs, watched, playCount, lastPlayed,
+    //          addedAt, thumb, title, artist, album }
+    Q_INVOKABLE QVariantList browse(const QString &location, const QString &sort = QStringLiteral("name"),
+                                    const QString &filter = QString()) const;
+    Q_INVOKABLE QVariantList breadcrumbs(const QString &location) const;   // [{ name, location }]
+    Q_INVOKABLE QString sectionOf(const QString &location) const;          // "videos" | "music" | ""
+    Q_INVOKABLE QVariantList search(const QString &query, int limit = 200) const;
+    Q_INVOKABLE QVariantList recentlyAdded(int limit = 20) const;
+    // Every media file under a folder, in natural order ("Play all" on a show or season).
+    Q_INVOKABLE QList<QUrl> mediaUrlsUnder(const QString &folder) const;
+
+    // --- History and progress ---
+    Q_INVOKABLE QVariantList continueWatching(int limit = 20) const;       // in progress, newest first
+    Q_INVOKABLE QVariantList history(int limit = 100) const;               // everything played, newest first
+    Q_INVOKABLE void clearHistory();
+    // Where to resume, in ms: 0 unless the item was left between 30 s and 92 % and not finished.
+    Q_INVOKABLE qint64 resumePosition(const QUrl &url) const;
+    Q_INVOKABLE void setWatched(const QUrl &url, bool watched);
+
+    // --- Playlists (saved collections, not the queue) ---
+    Q_INVOKABLE QVariantList playlists() const;                            // [{ id, name, count }]
+    Q_INVOKABLE QVariantList playlistItems(int id) const;                  // [{ pos, url, title }]
+    Q_INVOKABLE int createPlaylist(const QString &name, const QList<QUrl> &urls = {});
+    Q_INVOKABLE void addToPlaylist(int id, const QList<QUrl> &urls);
+    Q_INVOKABLE void removeFromPlaylist(int id, int pos);
+    Q_INVOKABLE void renamePlaylist(int id, const QString &name);
+    Q_INVOKABLE void deletePlaylist(int id);
+    Q_INVOKABLE QList<QUrl> playlistUrls(int id) const;
+
+    // --- Network streams ---
+    Q_INVOKABLE QVariantList streams() const;                              // [{ id, url, title }]
+    Q_INVOKABLE bool addStream(const QUrl &url, const QString &title);
+    Q_INVOKABLE void removeStream(int id);
+
+    // --- Pins (favourite folders and playlists in the navigation) ---
+    Q_INVOKABLE QVariantList pins() const;                                 // [{ id, kind, target, label }]
+    Q_INVOKABLE void pin(const QString &kind, const QString &target, const QString &label);
+    Q_INVOKABLE void unpin(const QString &kind, const QString &target);
+    Q_INVOKABLE bool isPinned(const QString &kind, const QString &target) const;
+
+    // --- Artwork ---
+    // The cached thumbnail or cover for a library item, "" if none yet; queues generation when missing.
+    Q_INVOKABLE QString thumbnail(const QString &path);
+
+    // Stable key for a media URL (history rows are keyed by it).
+    static QString key(const QUrl &url);
+
+signals:
+    void playerChanged();
+    void revisionChanged();
+    void scanningChanged();
+    void scanFinished(int added, int removed);
+    void thumbnailReady(const QString &path, const QString &image);
+
+private:
+    bool open();
+    void close();
+    bool migrate();
+    void bump();
+    void applyScan(const QVariantList &found, const QStringList &scannedRoots);
+    void onThumbnail(const QString &path, const QString &image, const QVariantMap &meta);
+
+    // Progress tracking
+    void onMediaChanged();
+    void onTimeChanged();
+    void onEndReached();
+    void saveProgress(bool final);
+    void startedPlaying(const QUrl &url, const QString &title);
+
+    QVariantMap mediaRow(const class QSqlQuery &q) const;
+
+    QPointer<VlcPlayer> m_player;
+    QString m_dbPath;
+    QString m_thumbDir;
+    QString m_connection;
+    bool m_scanning = false;
+    int m_revision = 0;
+    Thumbnailer *m_thumbnailer = nullptr;
+    QSet<QString> m_thumbRequested;
+
+    // Item currently tracked for progress
+    QUrl m_trackedUrl;
+    QString m_trackedTitle;
+    qint64 m_trackedTime = 0;
+    qint64 m_trackedLength = 0;
+    QElapsedTimer m_sinceSave;
+};

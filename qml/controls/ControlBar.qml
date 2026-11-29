@@ -15,6 +15,8 @@ Rectangle {
     signal addSubtitleRequested()
     signal settingsRequested()
     property bool settingsActive: false
+    signal queueRequested()
+    property bool queueActive: false
 
     // Opens the track popup on "audio", "subtitles" or "video" (or closes it if already there).
     function toggleTracks(tab) { tracks.toggle(tab) }
@@ -117,9 +119,10 @@ Rectangle {
         }
         IconButton {
             iconName: "queue"
-            tip: qsTr("Queue (coming soon)") + (root.player.queueCount > 0
+            tip: qsTr("Queue") + (root.player.queueCount > 0
                  ? "  ·  " + (root.player.queueIndex + 1) + " / " + root.player.queueCount : "")
-            onClicked: root.placeholderClicked(qsTr("Queue"))
+            active: root.queueActive
+            onClicked: root.queueRequested()
         }
     }
 

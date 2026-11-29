@@ -13,6 +13,10 @@ Rectangle {
     readonly property bool hovered: hover.hovered
     signal toggleFullscreen()
     signal menuClicked()
+    signal libraryClicked()
+    signal titleClicked()
+    property bool libraryOpen: false
+    property bool folderActive: false
 
     implicitHeight: Theme.barHeight - 4
     color: Theme.surface
@@ -42,20 +46,39 @@ Rectangle {
 
         IconButton {
             iconName: "more"
-            tip: qsTr("Menu (coming soon)")
+            tip: qsTr("Menu")
             onClicked: root.menuClicked()
+        }
+        IconButton {
+            iconName: "library"
+            tip: (root.libraryOpen ? qsTr("Back to the player") : qsTr("Library")) + "  ·  Ctrl+L"
+            active: root.libraryOpen
+            onClicked: root.libraryClicked()
         }
 
         Item { Layout.fillWidth: true }
 
-        Label {
+        // The show/folder name opens the compact library beside the video (brief §6).
+        AbstractButton {
+            id: titleButton
             Layout.maximumWidth: root.width * 0.6
-            elide: Text.ElideMiddle
-            textFormat: Text.PlainText
-            color: Theme.text
-            font.pixelSize: Theme.fontBody
-            text: !root.player.hasMedia ? "VLCx"
-                : (root.player.folderName ? root.player.folderName + "  ›  " : "") + root.player.title
+            enabled: root.player.hasMedia
+            hoverEnabled: true
+            focusPolicy: Qt.NoFocus
+            onClicked: root.titleClicked()
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            ToolTip.text: qsTr("Show this folder")
+            contentItem: Label {
+                elide: Text.ElideMiddle
+                textFormat: Text.PlainText
+                color: root.folderActive ? Theme.accent : (titleButton.hovered ? Theme.textStrong : Theme.text)
+                font.pixelSize: Theme.fontBody
+                font.underline: titleButton.hovered
+                text: !root.player.hasMedia ? "VLCx"
+                    : (root.player.folderName ? root.player.folderName + "  ›  " : "") + root.player.title
+            }
+            background: Item {}
         }
 
         Item { Layout.fillWidth: true }

@@ -53,6 +53,20 @@ QtObject {
                      fill: "M2.5 15 H3.5 V16 H2.5 Z" },
         info:      { stroke: "M17 10 A7 7 0 1 1 3 10 A7 7 0 1 1 17 10 Z M10 9 V14", fill: "M9.25 5.75 H10.75 V7.25 H9.25 Z" },
         keyboard:  { stroke: "M2.5 5 H17.5 V15 H2.5 Z M5 8 H6 M8 8 H9 M11 8 H12 M14 8 H15 M6 12 H14" },
-        close:     { stroke: "M5 5 L15 15 M15 5 L5 15" }
+        close:     { stroke: "M5 5 L15 15 M15 5 L5 15" },
+        library:   { stroke: "M3 3 H8.5 V8.5 H3 Z M11.5 3 H17 V8.5 H11.5 Z M3 11.5 H8.5 V17 H3 Z M11.5 11.5 H17 V17 H11.5 Z" },
+        home:      { stroke: "M3 9 L10 3 L17 9 V17 H12 V12 H8 V17 H3 Z" },
+        music:     { stroke: "M8 15 V4.5 L16 3 V13 M8 15 A2.25 2.25 0 1 1 3.5 15 A2.25 2.25 0 1 1 8 15 Z M16 13 A2.25 2.25 0 1 1 11.5 13 A2.25 2.25 0 1 1 16 13 Z" },
+        pin:       { stroke: "M7 3 H13 M8 3 V8 L5.5 11.5 H14.5 L12 8 V3 M10 11.5 V17.5" },
+        grid:      { stroke: "M3 3 H8.5 V8.5 H3 Z M11.5 3 H17 V8.5 H11.5 Z M3 11.5 H8.5 V17 H3 Z M11.5 11.5 H17 V17 H11.5 Z" },
+        list:      { stroke: "M3 5 H4 M7 5 H17 M3 10 H4 M7 10 H17 M3 15 H4 M7 15 H17" },
+        sort:      { stroke: "M6 3.5 V16.5 M3 13.5 L6 16.5 L9 13.5 M14 16.5 V3.5 M11 6.5 L14 3.5 L17 6.5" },
+        search:    { stroke: "M14 8.5 A5.5 5.5 0 1 1 3 8.5 A5.5 5.5 0 1 1 14 8.5 Z M12.5 12.5 L17 17" },
+        back:      { stroke: "M17 10 H3.5 M8.5 5 L3.5 10 L8.5 15" },
+        forward:   { stroke: "M3 10 H16.5 M11.5 5 L16.5 10 L11.5 15" },
+        drag:      { fill: "M7 4 H9 V6 H7 Z M11 4 H13 V6 H11 Z M7 9 H9 V11 H7 Z M11 9 H13 V11 H11 Z M7 14 H9 V16 H7 Z M11 14 H13 V16 H11 Z" },
+        addQueue:  { stroke: "M2.5 5 H12.5 M2.5 10 H12.5 M2.5 15 H9 M15 11 V18 M11.5 14.5 H18.5" },
+        playNext:  { stroke: "M2.5 15 H9 M2.5 10 H9 M13.5 5 V16", fill: "M2.5 3 L8 5.5 L2.5 8 Z" },
+        watched:   { stroke: "M2 10 Q10 2.5 18 10 Q10 17.5 2 10 Z M12.5 10 A2.5 2.5 0 1 1 7.5 10 A2.5 2.5 0 1 1 12.5 10 Z" }
     })
 }

@@ -19,7 +19,8 @@
 
 - **No telemetry, analytics or crash upload.** Crash logs stay local (Settings → General → Diagnostics).
 - Online features (OpenSubtitles search, artwork lookup, update check) are **off until the user enables them**. Each explains what it sends.
-- Watch history, recents and progress can be turned off and cleared (Settings → Privacy).
+- Watch history, recents and progress stay on this computer. They can be cleared now (Library → Recent → ⋯ → Clear history, and ⋯ → Recent media → Clear), and turned off in Settings → Privacy (phase 5).
+- The library only reads the folders you add. It never moves, renames or deletes media files.
 
 ## Accessibility
 

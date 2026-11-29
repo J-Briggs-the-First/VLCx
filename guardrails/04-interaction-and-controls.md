@@ -55,6 +55,7 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Convert / stream | Ctrl+R / Ctrl+S | ✓ |
 | Right-click menu from the keyboard | Menu key, Shift+F10 | ✓ |
 | Media sidebar (Adjustments and Effects) | Ctrl+E | ✓ |
+| Library (VLC: Media Library / Playlist) | Ctrl+L | ✓ |
 | Quit | Ctrl+Q | ✓ |
 
 **VLCx additions.** Each one is justified in the brief and must not shadow a VLC default:
@@ -64,6 +65,14 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Short jump ±10 s | ← / → (no modifier, outside DVD menus) | Expected by modern-player users. It does not replace Alt+←/→. |
 | Hide UI | Ctrl+\\ | Brief §3 and `right-click menu.png` |
 | Quick bookmark | Ctrl+B | Brief §8. VLC opens the bookmarks dialog with Ctrl+B; VLCx adds a bookmark instead and the dialog moves to the sidebar. **This is the one intentional deviation.** |
+
+## Library, queue and resume (brief §6)
+
+- **Opening the library:** the library button in the top bar, or **Ctrl+L**. With nothing playing, VLCx starts on the library's Home. While the library is open, the video plays on as a mini player above the bar; click it, or press Esc, to return.
+- **Playing from the library:** this queues the rest of that list after the item, so the next episode follows. *Play next* and *Add to queue* are on every item's menu (right-click or ⋯).
+- **Compact library:** clicking the show/folder name at the top opens it beside the video, so you never have to leave the video.
+- **Right-hand panels:** the sidebar (Ctrl+E), the queue and the folder panel share the right side, and one opens at a time.
+- **Resume:** "Continue from 12:34?" sits right above the play button, not in a far corner, and waits 15 s with a visible countdown. It is offered when an item was left between 30 s and 92 %. Watched means 92 % or the end was reached.
 
 ## Media sidebar (brief §5)
 

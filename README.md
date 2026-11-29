@@ -24,7 +24,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.4.0: player with track popups, menus, media dialogs and the media sidebar (Linux).** It does:
+**v0.5.0: player, menus, media sidebar, queue and library (Linux).** It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -46,7 +46,14 @@ The redesign in brief:
   - **Subtitles:** preferred language, delay slider, appearance with relative or precise size, colours, outline, background and position.
 - **Presets per show:** save the sidebar's settings as a preset and tie it to a folder. Every episode in that folder, or its season folders, then starts with the right subtitles, delays and picture.
 
-The queue button is a placeholder for the next phase (see the [roadmap](#roadmap)). Recording needs libVLC 4.
+- **Queue and library** (phase 4):
+  - **Queue panel:** drag to reorder, drop files, remove, save as playlist.
+  - **Media library on SQLite:** add your video and music folders; VLCx scans them in the background. You get thumbnails taken with the VLC engine, folders you browse with an address bar, sort (including unwatched first), grid or list views, and search.
+  - **Library pages:** Home with *Continue watching*, Recent, Playlists, saved Network streams, and pinned folders.
+  - **Watch progress:** saved as you play, with a “Continue from 12:34?” prompt.
+  - **Compact folder panel:** click the show name at the top to see every episode beside the video.
+
+Music views by album and artist, and network discovery, come later (see the [roadmap](#roadmap)). Recording needs libVLC 4.
 
 ## Tech stack
 
@@ -74,7 +81,7 @@ Tested on **Ubuntu 24.04** (Qt 6.4.2, libVLC 3.0.20) on X11.
 ### 1. Install dependencies
 
 ```bash
-sudo apt-get install -y build-essential cmake ninja-build pkg-config ffmpeg qt6-base-dev qt6-declarative-dev qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtquick-dialogs qml6-module-qtquick-shapes libvlc-dev vlc-plugin-base vlc-plugin-video-output
+sudo apt-get install -y build-essential cmake ninja-build pkg-config ffmpeg qt6-base-dev libqt6sql6-sqlite qt6-declarative-dev qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtquick-dialogs qml6-module-qtquick-shapes libvlc-dev vlc-plugin-base vlc-plugin-video-output
 ```
 
 `vlc-plugin-video-output` is required, not optional. Without it, hardware-decoded video can't reach VLCx and you get audio only (see [troubleshooting](#troubleshooting)). A Snap or Flatpak install of VLC does **not** provide these system libraries.
@@ -110,6 +117,7 @@ This runs three tests:
   - preferred languages, A→B loop, sleep timer, equalizer, picture adjustments, deinterlacing and media information;
   - a subtitle-style engine restart that keeps position, tracks, delay and EQ;
   - preset capture and apply.
+- a library test that builds a media tree with ffmpeg. It covers scanning and rescans; browsing with natural order, breadcrumbs, filter and sort; folders outside the library; progress and resume through real playback; watched state; playlists, streams and pins; real thumbnails (a 320×240 JPEG) and music tags; and queue editing.
 
   It is skipped if `ffmpeg` is missing.
 
@@ -154,6 +162,7 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 | Ctrl+N / Ctrl+C / Ctrl+V | Network stream / capture device / open from clipboard |
 | Ctrl+R / Ctrl+S | Convert / stream |
 | Ctrl+E | Media sidebar (VLC's Adjustments and Effects) |
+| Ctrl+L | Library |
 | Ctrl+Q | Quit |
 
 ### Developer options
@@ -162,7 +171,8 @@ VLC's defaults are kept ([full table](guardrails/04-interaction-and-controls.md#
 |---|---|
 | `--grab shot.png --grab-after 3000` | Save a screenshot of the window, then quit. With `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software` this works without a display. |
 | `--paused` | Pause as soon as playback starts. |
-| `--panel <name>` | Open a surface after start, for screenshots: `audio`, `subtitles`, `video` (track popup), `context`, `more` (menus), `network`, `capture`, `convert`, `stream`, `about` (dialogs), `sidebar-playback`, `sidebar-video`, `sidebar-audio`, `sidebar-subtitles`, or `snapshot`. |
+| `--add-to-library <folder>` (with `--music` for music) | Add a folder to the library and scan it. |
+| `--panel <name>` | Open a surface after start, for screenshots: `audio`, `subtitles`, `video` (track popup), `context`, `more` (menus), `network`, `capture`, `convert`, `stream`, `about` (dialogs), `sidebar-playback`, `sidebar-video`, `sidebar-audio`, `sidebar-subtitles`, `queue`, `folder`, `library`, `library:<location>` (`videos`, `music`, `recent`, `playlists`, `network` or a folder path), or `snapshot`. |
 | `--quit-after <ms>` | Quit after a delay. The exit code is 1 if QML logged warnings. |
 | `VLCX_VLC_ARGS="--verbose=2"` | Extra libVLC options, for debugging. |
 | `VLCX_MEDIA_OPTS=":option=value"` | Extra per-media libVLC options. |
@@ -180,8 +190,10 @@ src/engine/   libVLC adapters: VlcPlayer (playback, queue, events), VideoSurface
               MediaConverter (convert / stream)
 src/          main.cpp, AppUtils (clipboard, capture devices, paths)
 src/presets/  PresetStore (presets.json, folder links)
+src/library/  Library (SQLite: folders, media, history, playlists, streams, pins), Thumbnailer (libVLC frame grabs)
+src/models/   QueueModel
 src/util/     small pure helpers (unit-tested)
-qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/
+qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/, library/, queue/
 tests/        QtTest suites run by ctest
 guardrails/   the rules every change must follow
 docs/         redesign brief and design notes
@@ -196,7 +208,8 @@ assets/       Figma reference exports (CC BY 4.0), not shipped
 | 1 ✓ | Subtitle and audio track popups, audio output device | §3 |
 | 2 ✓ | Right-click menu, "⋯" menu, Open/Convert/Stream dialogs | §3, §7 |
 | 3 ✓ | Media sidebar (Playback, Video, Audio, Subtitles) and per-show presets | §5 |
-| 4 | Queue panel, library (SQLite), Home and continue watching | §6 |
+| 4 ✓ | Queue panel, library (SQLite), Home and continue watching | §6 |
+| 4b | Music by album / artist / genre, network discovery (UPnP, SMB), library file watching | §6 |
 | 5 | Settings window (12 categories), hotkeys dialog, accent and theme | §9 |
 | 6 | Seek thumbnails, subtitle timeline, waveform, bookmarks and chapters | §2, §5, §8 |
 | 7 | libVLC 4 GPU render path; Flatpak and AppImage; Windows and macOS | — |

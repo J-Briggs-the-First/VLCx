@@ -23,12 +23,15 @@ ApplicationWindow {
 
     readonly property bool fullscreen: visibility === Window.FullScreen
     property bool uiHidden: false        // Ctrl+\ "Hide UI"
-    property bool sidebarOpen: false     // Ctrl+E, the bar's settings button
+    // Right-hand panel beside the video: "" | "sidebar" (Ctrl+E) | "queue" | "folder" (compact library)
+    property string rightPanel: ""
+    readonly property bool sidebarOpen: rightPanel === "sidebar"
+    property bool libraryOpen: false     // Ctrl+L (brief §6)
     property string activePreset: ""
     property string presetAppliedFor: "" // URL the folder preset was last applied to
     property bool pointerActive: true    // the mouse moved recently
     readonly property bool chromeVisible: !uiHidden
-        && (!player.playing || pointerActive || topBar.hovered || controlBar.hovered || controlBar.popupOpen || moreMenu.opened || sidebarOpen)
+        && (!player.playing || pointerActive || topBar.hovered || controlBar.hovered || controlBar.popupOpen || moreMenu.opened || rightPanel !== "" || libraryOpen || resumePrompt.visible)
 
     function poke() {
         pointerActive = true
@@ -57,16 +60,82 @@ ApplicationWindow {
         case "snapshot": setCrop("1:1", ""); takeSnapshot(); break
         case "sidebar-playback": case "sidebar-video": case "sidebar-audio": case "sidebar-subtitles":
             openSidebar(String(name).split("-")[1]); break
-        default: controlBar.toggleTracks(String(name))
+        case "queue": rightPanel = "queue"; break
+        case "folder": rightPanel = "folder"; break
+        case "library": openLibrary("home"); break
+        default:
+            if (String(name).startsWith("library:")) { openLibrary(String(name).substring(8)); break }
+            controlBar.toggleTracks(String(name))
+            break
+        case "library-videos": openLibrary("videos"); break
+        case "library-recent": openLibrary("recent"); break
+        case "library-playlists": openLibrary("playlists"); break
+        case "library-network": openLibrary("network"); break
         }
     }
 
     // ---- Actions shared by menus, hotkeys and buttons ------------------------------------------
     function openSidebar(tab) {
         if (tab) sidebar.tab = tab
-        sidebarOpen = true
+        rightPanel = "sidebar"
     }
-    function toggleSidebar() { sidebarOpen = !sidebarOpen }
+    function toggleSidebar() { togglePanel("sidebar") }
+    function togglePanel(name) { rightPanel = rightPanel === name ? "" : name }
+
+    // ---- Library (brief §6) -----------------------------------------------------------------------
+    function openLibrary(location) {
+        if (location) libraryView.go(location)
+        libraryOpen = true
+    }
+    function closeLibrary() { libraryOpen = false }
+    function toggleLibrary() { libraryOpen = !libraryOpen }
+    function mediaUrls(items) { return items.filter(i => i.type !== "folder").map(i => i.url) }
+    // Play one item of a list and queue the rest of the list after it, so the next episode follows.
+    function playItems(items, index, stayInPanel) {
+        const media = items.filter(i => i.type !== "folder")
+        const start = media.indexOf(items[index])
+        if (media.length === 0) return
+        player.playList(media.map(i => i.url), Math.max(0, start))
+        if (!stayInPanel) closeLibrary()
+    }
+    function playFolder(path) {
+        const urls = library.mediaUrlsUnder(path)
+        if (urls.length === 0) { act(qsTr("No audio or video in this folder"), ""); return }
+        player.playList(urls, 0)
+        closeLibrary()
+    }
+    function queueItem(item, next) {
+        const urls = item.type === "folder" ? library.mediaUrlsUnder(item.path) : [item.url]
+        if (urls.length === 0) return
+        if (next) player.playNext(urls); else player.enqueue(urls)
+        act(next ? qsTr("Playing next: %1").arg(item.name || AppUtils.fileName(urls[0]))
+                 : qsTr("Added to the queue: %1").arg(item.name || qsTr("%n item(s)", "", urls.length)), "")
+    }
+    function addToPlaylist(id, item) {
+        const urls = item.type === "folder" ? library.mediaUrlsUnder(item.path) : [item.url]
+        library.addToPlaylist(id, urls)
+        act(qsTr("Added to the playlist"), "")
+    }
+    function newPlaylist(items) {
+        let urls = []
+        for (const it of items)
+            urls = urls.concat(it.type === "folder" ? library.mediaUrlsUnder(it.path) : [it.url])
+        newPlaylistDialog.urls = urls
+        newPlaylistDialog.open()
+    }
+    // --add-to-library
+    function addLibraryRoot(path, kind) { library.addRoot(AppUtils.localFileUrl(String(path)), String(kind)) }
+    function addLibraryFolder(kind) {
+        libraryFolderDialog.kind = kind
+        libraryFolderDialog.open()
+    }
+    // "Continue from 12:34?" when an item was left part-way (once per item).
+    function offerResume() {
+        resumePrompt.hide()
+        const at = library.resumePosition(player.currentUrl)
+        if (at > 0)
+            resumePrompt.show(at, player.formatTime(at))
+    }
 
     // ---- Presets (brief §5) ----------------------------------------------------------------------
     function captureAll() { return { player: player.captureSettings(), video: video.captureSettings() } }
@@ -175,13 +244,47 @@ ApplicationWindow {
     Item {
         id: stage
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: win.width - (win.sidebarOpen ? sidebar.width : 0)
+        width: win.width - (win.rightPanel !== "" ? sidebar.width : 0)
 
         // ---- Video ------------------------------------------------------------------------------
         VideoSurface {
             id: video
-            anchors.fill: parent
+            anchors { left: parent.left; top: parent.top; right: parent.right; bottom: parent.bottom }
             player: win.player
+        }
+
+        // The library covers the stage between the bars; the video shrinks to a mini player.
+        LibraryView {
+            id: libraryView
+            visible: win.libraryOpen
+            anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: controlBar.top }
+            z: 2      // above the video's click area
+            library: library
+            app: win
+        }
+        Rectangle {  // mini player frame: click to go back to the video
+            id: mini
+            visible: win.libraryOpen && win.player.hasMedia && video.hasFrame
+            anchors { right: parent.right; bottom: controlBar.top; margins: 16 }
+            width: 320
+            height: 180
+            radius: Theme.radiusMd
+            color: Theme.video
+            border.color: Theme.border
+            z: 4
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: win.closeLibrary()
+                ToolTip.visible: containsMouse
+                ToolTip.text: qsTr("Back to the video")
+                hoverEnabled: true
+            }
+        }
+        states: State {
+            when: mini.visible
+            AnchorChanges { target: video; anchors.left: undefined; anchors.top: undefined; anchors.right: mini.right; anchors.bottom: mini.bottom }
+            PropertyChanges { target: video; width: mini.width - 4; height: mini.height - 4; anchors.rightMargin: 2; anchors.bottomMargin: 2; z: 5 }
         }
 
         MouseArea {
@@ -202,7 +305,7 @@ ApplicationWindow {
 
         EmptyState {
             anchors.centerIn: parent
-            visible: !win.player.hasMedia || (win.player.errorString.length > 0 && !video.hasFrame)
+            visible: !win.libraryOpen && (!win.player.hasMedia || (win.player.errorString.length > 0 && !video.hasFrame))
             errorText: win.player.errorString
             onOpenRequested: fileDialog.open()
         }
@@ -210,7 +313,7 @@ ApplicationWindow {
         // Audio-only media: no frames, so show what is playing (music view comes with the library, brief §6).
         ColumnLayout {
             anchors.centerIn: parent
-            visible: win.player.hasMedia && win.player.playing && !video.hasFrame
+            visible: !win.libraryOpen && win.player.hasMedia && win.player.playing && !video.hasFrame
             spacing: 12
             Icon { Layout.alignment: Qt.AlignHCenter; name: "audio"; size: 48; color: Theme.accent }
             Label {
@@ -232,6 +335,10 @@ ApplicationWindow {
             Behavior on opacity { NumberAnimation { duration: win.chromeVisible ? Theme.fadeIn : Theme.fadeOut } }
             onToggleFullscreen: win.toggleFullscreen()
             onMenuClicked: win.openMoreMenu()
+            libraryOpen: win.libraryOpen
+            folderActive: win.rightPanel === "folder"
+            onLibraryClicked: win.toggleLibrary()
+            onTitleClicked: { win.closeLibrary(); win.togglePanel("folder") }
         }
 
         ControlBar {
@@ -245,10 +352,20 @@ ApplicationWindow {
             onAddSubtitleRequested: subtitleDialog.open()
             settingsActive: win.sidebarOpen
             onSettingsRequested: win.toggleSidebar()
+            queueActive: win.rightPanel === "queue"
+            onQueueRequested: win.togglePanel("queue")
+        }
+
+        ResumePrompt {
+            id: resumePrompt
+            anchors { left: parent.left; bottom: controlBar.top; leftMargin: 12; bottomMargin: 10 }
+            z: 5
+            onResume: win.player.jump(position - win.player.time)
         }
 
         Osd {
             id: osd
+            z: 6
             anchors.horizontalCenter: parent.horizontalCenter
             y: topBar.visible ? topBar.height + 16 : 16
         }
@@ -256,15 +373,57 @@ ApplicationWindow {
 
     MediaSidebar {
         id: sidebar
-        visible: win.sidebarOpen
+        visible: win.rightPanel === "sidebar"
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
         width: Math.max(340, Math.min(420, win.width * 0.34))
         player: win.player
         surface: video
         presets: presets
         app: win
-        onCloseRequested: win.sidebarOpen = false
+        onCloseRequested: win.rightPanel = ""
     }
+    QueuePanel {
+        visible: win.rightPanel === "queue"
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: sidebar.width
+        player: win.player
+        queue: queueModel
+        library: library
+        app: win
+        onCloseRequested: win.rightPanel = ""
+    }
+    FolderPanel {
+        visible: win.rightPanel === "folder"
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: sidebar.width
+        player: win.player
+        library: library
+        app: win
+        onCloseRequested: win.rightPanel = ""
+    }
+
+    // ---- Library and queue (brief §6) --------------------------------------------------------------
+    Library { id: library; player: win.player }
+    QueueModel { id: queueModel; player: win.player }
+    NewPlaylistDialog {
+        id: newPlaylistDialog
+        library: library
+        onCreated: (id, name) => win.act(qsTr("Playlist “%1” created").arg(name), "")
+    }
+    FolderDialog {
+        id: libraryFolderDialog
+        property string kind: "video"
+        title: kind === "music" ? qsTr("Add a music folder") : qsTr("Add a video folder")
+        onAccepted: {
+            if (library.addRoot(selectedFolder, kind))
+                win.act(qsTr("Added %1 to the library").arg(AppUtils.fileName(selectedFolder)), "")
+        }
+    }
+    // Nothing to play at start: open the library's Home instead of a blank screen (brief §6).
+    Component.onCompleted: Qt.callLater(() => {
+        library.rescan()
+        if (!win.player.hasMedia) win.openLibrary("home")
+    })
 
     FileDialog {
         id: subtitleDialog
@@ -297,7 +456,10 @@ ApplicationWindow {
     PresetStore { id: presets }
     Connections {
         target: win.player
-        function onMediaChanged() { Qt.callLater(win.applyFolderPreset) }
+        function onMediaChanged() {
+            Qt.callLater(win.applyFolderPreset)
+            Qt.callLater(win.offerResume)
+        }
     }
 
     // ---- Menus (brief §3) ------------------------------------------------------------------------
@@ -333,8 +495,13 @@ ApplicationWindow {
     Shortcut { sequence: "N"; onActivated: { win.player.next(); win.act(qsTr("Next"), "N") } }
     Shortcut { sequence: "P"; onActivated: { win.player.previous(); win.act(qsTr("Previous"), "P") } }
     Shortcut { sequence: "F"; onActivated: win.toggleFullscreen() }
-    Shortcut { sequence: "Esc"; enabled: (win.fullscreen || win.sidebarOpen) && !controlBar.popupOpen
-               onActivated: { if (win.sidebarOpen) win.sidebarOpen = false; else win.showNormal() } }
+    Shortcut { sequence: "Esc"; enabled: (win.fullscreen || win.rightPanel !== "" || win.libraryOpen) && !controlBar.popupOpen
+               onActivated: {
+                   if (win.libraryOpen && win.player.hasMedia) win.closeLibrary()
+                   else if (win.rightPanel !== "") win.rightPanel = ""
+                   else if (win.fullscreen) win.showNormal()
+               } }
+    Shortcut { sequence: "Ctrl+L"; onActivated: win.toggleLibrary() }
     Shortcut { sequence: "Ctrl+E"; onActivated: win.toggleSidebar() }
     Shortcut { sequence: "Shift+Left";     onActivated: win.jump(-3000, "Shift+←") }
     Shortcut { sequence: "Shift+Right";    onActivated: win.jump(3000, "Shift+→") }

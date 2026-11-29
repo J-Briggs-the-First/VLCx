@@ -20,13 +20,13 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Fullscreen | Top bar, right (as in `Player.png`), F, double-click | §2 | done |
 | Playback speed, faster/slower | Sidebar → Playback (slider and presets); right-click → Playback → Speed; `+` `-` `=` | §5 | done |
 | Frame by frame (E) | Hotkey, right-click → Playback | §3 | planned |
-| Loop / random | Right-click → Playlist; L / R (queue panel later) | §6 | done |
+| Loop / random | Queue panel header, right-click → Playlist; L / R | §6 | done |
 | A→B loop | Sidebar → Playback → Repeat | §5 | done |
 | Reverse playback | Sidebar → Playback (shown disabled) | §5 | blocked: libVLC 3 cannot play most formats backwards |
 | Sleep timer (minutes or end of item) | Sidebar → Playback | §5 | done |
 | Snapshot (Shift+S) | Right-click → Video → Take snapshot; saved to Pictures/VLCx | §3 | done |
 | Record (Shift+R) | Right-click menu (shown, disabled) | §3 | blocked: libVLC 3 has no record API; arrives with libVLC 4 |
-| Resume where you left off | Prompt near the play controls | §6 | planned |
+| Resume where you left off | “Continue from 12:34?” right above the play button (15 s); Home → Continue watching | §6 | done |
 
 ## Tracks, subtitles, audio, video
 
@@ -56,11 +56,14 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 
 | VLC feature | VLCx home | Brief | Status |
 |---|---|---|---|
-| Playlist (play queue) | Queue panel (bar, right) | §6 | partial (in-memory queue, N/P) |
+| Playlist (play queue) | Queue panel (bar, right): drag to reorder, remove, add files, drop files, save as playlist; Play next / Add to queue everywhere | §6 | done |
 | Open playlist files and URLs (.m3u/.m3u8/.pls/.xspf) | Any open route; entries replace the item in the queue, with their titles | §6 | done |
-| Saved playlists | Library → Playlists | §6 | planned |
-| Media library | Library: Home, Videos, Music, Network, Playlists, Recent, Pins | §6 | planned |
-| Network streams / discovery (UPnP, SMB…) | Library → Network | §6 | planned |
+| Saved playlists | Library → Playlists (create, rename, delete, add from anywhere, remove items) | §6 | done |
+| Media library | Library (Ctrl+L): Home, Videos, Music, Network, Playlists, Recent, Pins; thumbnails, progress, sort, views, search | §6 | done |
+| Music by album / artist / genre | Library → Music tabs (tags are already stored) | §6 | planned |
+| Compact library beside the video | Click the show/folder name at the top | §6 | done |
+| Saved network streams (incl. M3U channel lists) | Library → Network | §6 | done |
+| Network discovery (UPnP, SMB, mDNS) | Library → Network | §6 | planned |
 | Bookmarks (Ctrl+B dialog) | Sidebar → Bookmarks; Ctrl+B adds one instantly | §8 | planned |
 | Chapters / titles | Sidebar → Bookmarks & chapters | §8 | planned |
 | Media information / codec info | Sidebar → Playback → Media information | §5 | done |

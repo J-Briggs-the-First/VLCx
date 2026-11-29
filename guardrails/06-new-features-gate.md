@@ -19,8 +19,8 @@ VLCx may add features VLC lacks, but each one has to pass this gate. The aim is 
 | 2 | Right-click menu and "⋯" menu (replacing the top menu bar) | §3 | **Done (0.3.0).** Parity-critical |
 | 3 | Media sidebar (Playback, Video, Audio, Subtitles) with sliders | §5 | **Done (0.4.0).** Replaces "Adjustments and Effects" |
 | 4 | Per-show / per-folder **presets** (subs, audio, default tracks, delays) | §5 | **Done (0.4.0).** JSON in the app data folder; moves to SQLite with the library |
-| 5 | **Queue** panel distinct from **Playlists**, with drag-to-queue | §6 | |
-| 6 | Library: Home with continue watching, breadcrumbs, sort (watched/unwatched first), views, search, pins | §6 | |
+| 5 | **Queue** panel distinct from **Playlists**, with drag-to-queue | §6 | **Done (0.5.0).** |
+| 6 | Library: Home with continue watching, breadcrumbs, sort (watched/unwatched first), views, search, pins | §6 | **Done (0.5.0).** Music album/artist views and network discovery remain. |
 | 7 | Folder-scope subtitle add and **episode auto-match** (remembered) | §4 | Local first; OpenSubtitles opt-in |
 | 8 | Quick bookmarks (Ctrl+B) and a chapters list in the sidebar | §8 | |
 | 9 | OSD that shows the triggering shortcut | §8 | Done in the skeleton |

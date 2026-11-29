@@ -8,6 +8,8 @@
 #include <QNetworkInterface>
 #include <QStandardPaths>
 #include <QVariantMap>
+#include <QDateTime>
+#include <QLocale>
 
 QString AppUtils::clipboardText() const
 {
@@ -80,6 +82,37 @@ QString AppUtils::fileName(const QUrl &url)
 {
     const QString name = url.fileName(QUrl::FullyDecoded);
     return name.isEmpty() ? url.toDisplayString() : name;
+}
+
+QString AppUtils::folderOf(const QUrl &url)
+{
+    return url.isLocalFile() ? QDir::cleanPath(QFileInfo(url.toLocalFile()).absolutePath()) : QString();
+}
+
+QString AppUtils::standardFolder(const QString &kind)
+{
+    const QString p = QStandardPaths::writableLocation(kind == QLatin1String("music") ? QStandardPaths::MusicLocation
+                                                                                       : QStandardPaths::MoviesLocation);
+    return QFileInfo(p).isDir() ? QDir::cleanPath(p) : QString();
+}
+
+QString AppUtils::timeAgo(qint64 secs)
+{
+    if (secs <= 0)
+        return {};
+    const QDateTime then = QDateTime::fromSecsSinceEpoch(secs);
+    const qint64 d = then.secsTo(QDateTime::currentDateTime());
+    if (d < 60)
+        return QObject::tr("just now");
+    if (d < 3600)
+        return QObject::tr("%n min ago", "", int(d / 60));
+    if (d < 86400)
+        return QObject::tr("%n h ago", "", int(d / 3600));
+    if (d < 2 * 86400)
+        return QObject::tr("yesterday");
+    if (d < 7 * 86400)
+        return QObject::tr("%n days ago", "", int(d / 86400));
+    return QLocale().toString(then.date(), QLocale::ShortFormat);
 }
 
 QString AppUtils::version() const

@@ -20,16 +20,20 @@ set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.h ${PROJECT_SOURCE_DIR}/src/engine/MediaConverter.cpp
     ${PROJECT_SOURCE_DIR}/src/AppUtils.h ${PROJECT_SOURCE_DIR}/src/AppUtils.cpp
     ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.h ${PROJECT_SOURCE_DIR}/src/presets/PresetStore.cpp
+    ${PROJECT_SOURCE_DIR}/src/models/QueueModel.h ${PROJECT_SOURCE_DIR}/src/models/QueueModel.cpp
+    ${PROJECT_SOURCE_DIR}/src/library/Library.h ${PROJECT_SOURCE_DIR}/src/library/Library.cpp
+    ${PROJECT_SOURCE_DIR}/src/library/Thumbnailer.h ${PROJECT_SOURCE_DIR}/src/library/Thumbnailer.cpp
 )
-find_package(Qt6 REQUIRED COMPONENTS Gui Network Quick)
+find_package(Qt6 REQUIRED COMPONENTS Gui Network Quick Sql)
 
-foreach(name vlcplayer units)
+foreach(name vlcplayer units library)
     qt_add_executable(tst_${name} tst_${name}.cpp ${VLCX_TESTED_SOURCES})
     target_include_directories(tst_${name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
     target_compile_definitions(tst_${name} PRIVATE VLCX_VERSION="${PROJECT_VERSION}")
     target_link_libraries(tst_${name} PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PkgConfig::LIBVLC)
+        Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Sql Qt6::Test PkgConfig::LIBVLC)
     add_test(NAME ${name} COMMAND tst_${name})
 endforeach()
 set_tests_properties(vlcplayer PROPERTIES TIMEOUT 180)
 set_tests_properties(units PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+set_tests_properties(library PROPERTIES TIMEOUT 180 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

@@ -5,6 +5,7 @@
 
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
@@ -63,7 +64,10 @@ int main(int argc, char *argv[])
         QStringLiteral("Pause as soon as playback starts (useful with --grab)."));
     const QCommandLineOption panelOption(QStringLiteral("panel"),
         QStringLiteral("Open a panel shortly after start: audio, subtitles or video (for UI checks)."), QStringLiteral("name"));
-    parser.addOptions({ grabOption, grabAfterOption, quitAfterOption, pausedOption, panelOption });
+    const QCommandLineOption addToLibraryOption(QStringLiteral("add-to-library"),
+        QStringLiteral("Add <folder> to the library (as videos, or music with --music) and scan it."), QStringLiteral("folder"));
+    const QCommandLineOption musicOption(QStringLiteral("music"), QStringLiteral("With --add-to-library: a music folder."));
+    parser.addOptions({ grabOption, grabAfterOption, quitAfterOption, pausedOption, panelOption, addToLibraryOption, musicOption });
     parser.process(app);
 
     g_previousHandler = qInstallMessageHandler(messageHandler);
@@ -96,6 +100,12 @@ int main(int argc, char *argv[])
         });
     }
     player.openUrls(urls);
+
+    for (const QString &folder : parser.values(addToLibraryOption)) {
+        QMetaObject::invokeMethod(engine.rootObjects().constFirst(), "addLibraryRoot",
+                                  Q_ARG(QVariant, QFileInfo(folder).absoluteFilePath()),
+                                  Q_ARG(QVariant, parser.isSet(musicOption) ? QStringLiteral("music") : QStringLiteral("video")));
+    }
 
     if (parser.isSet(panelOption)) {
         const QString panel = parser.value(panelOption);
