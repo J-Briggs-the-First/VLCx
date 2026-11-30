@@ -34,7 +34,7 @@ public:
     void setIntensity(qreal v);
 
     // Renders one frame at `seconds` into an image of the given size (exposed for tests).
-    QImage render(int width, int height, double seconds, double level, double flare) const;
+    QImage render(int width, int height, double seconds, double level, double flare, double pulseX = 0.5, double pulseAge = 99) const;
 
 signals:
     void runningChanged();
@@ -55,6 +55,9 @@ private:
     double m_smoothLevel = 0;         // follows the music, softened
     double m_slowLevel = 0;           // the recent average, for spotting rises
     double m_flare = 0;
+    double m_beatRest = 0;            // seconds until another beat can count
+    double m_pulseX = 0.5;            // where the last beat's pulse started (0…1)
+    double m_pulseAge = 99;           // seconds since it started
     double m_phase = 0;               // animation time, sped up by loud passages
     QElapsedTimer m_clock;
     qint64 m_lastMs = 0;

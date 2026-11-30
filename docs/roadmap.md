@@ -162,7 +162,7 @@ libVLC 4 (VLC 4.0) brings what libVLC 3 can't do:
   - network for streams;
   - PulseAudio or PipeWire, and Wayland with X11 fallback.
   The library's folder watching works through the portal's document store.
-- **Debian/Ubuntu `.deb`** via CPack, or a PPA.
+- **Debian/Ubuntu `.deb`** via CPack: **done (0.13.0)**. `tools/package-deb.sh` → `dist/vlcx_<version>_amd64.deb`, dependencies from `dpkg-shlibdeps` plus the QML and VLC plugin packages. Next: a **PPA** (or GitHub release assets) so people don't have to build it.
 - **Fedora** COPR spec, **Arch** AUR `PKGBUILD`.
 - Needs phase 0's licence first.
 

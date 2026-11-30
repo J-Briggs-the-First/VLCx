@@ -10,15 +10,19 @@
 #include "music/SpotifyAccount.h"
 #include "music/TrackMatcher.h"
 #include "visual/Aurora.h"
+#include "visual/BlueFire.h"
+#include "visual/OtherWorld.h"
 #include "presets/PresetStore.h"
 #include "settings/AppSettings.h"
 #include "settings/Hotkeys.h"
 
+#include <QElapsedTimer>
 #include <QPainter>
 #include <QTemporaryDir>
 #include <QJsonDocument>
 #include <QtEndian>
 
+#include <QSettings>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -258,6 +262,29 @@ private slots:
         reloaded.resetCategory("interface");
         QCOMPARE(reloaded.value("interface_hideDelay").toInt(), 2);
         QCOMPARE(reloaded.value("interface_osd").toBool(), true);
+    }
+
+    // 0.12 had "interface_aurora" (bool); 0.13 has the "interface_scene" choice. Off carries over as "none".
+    void settingsSceneFromOldAurora()
+    {
+        QTemporaryDir dir;
+        const QString ini = dir.filePath("s.ini");
+        {
+            QSettings old(ini, QSettings::IniFormat);
+            old.setValue("settings/interface_aurora", false);
+        }
+        AppSettings s;
+        s.setStorage(ini);
+        QCOMPARE(s.value("interface_scene").toString(), QStringLiteral("none"));
+        QVERIFY(s.set("interface_scene", "world"));   // a choice made since wins over the old switch
+        AppSettings reloaded;
+        reloaded.setStorage(ini);
+        QCOMPARE(reloaded.value("interface_scene").toString(), QStringLiteral("world"));
+
+        AppSettings fresh;
+        fresh.setStorage(dir.filePath("fresh.ini"));
+        QCOMPARE(fresh.value("interface_scene").toString(), QStringLiteral("aurora"));
+        QCOMPARE(fresh.value("interface_blueFire").toBool(), false);
     }
 
     void settingsEngineMapping()
@@ -540,15 +567,79 @@ private slots:
         // Look at it: VLCX_AURORA_PNG=/path/prefix writes a strip of frames, scaled like on screen.
         if (qEnvironmentVariableIsSet("VLCX_AURORA_PNG")) {
             const QString prefix = qEnvironmentVariable("VLCX_AURORA_PNG");
-            QImage sheet(1280, 4 * 300, QImage::Format_RGB32);
+            QImage sheet(1280, 4 * 520, QImage::Format_RGB32);
             sheet.fill(QColor("#0E0E0E"));
             QPainter p(&sheet);
             p.setRenderHint(QPainter::SmoothPixmapTransform);
             const double levels[] = { 0.0, 0.35, 0.7, 1.0 };
             for (int i = 0; i < 4; ++i)
-                p.drawImage(QRect(0, i * 300, 1280, 290), aurora.render(240, 110, 2.0 + i * 1.7, levels[i], i == 3 ? 0.9 : 0.0));
+                p.drawImage(QRect(0, i * 520, 1280, 500), aurora.render(320, 200, 2.0 + i * 1.7, levels[i], i == 3 ? 0.9 : 0.0, 0.5, i == 3 ? 0.4 : 99));
             p.end();
             sheet.save(prefix + "-levels.png");
+        }
+    }
+
+    void blueFireFrames()
+    {
+        BlueFire fire;
+        auto stats = [](const QImage &img, double &alpha, double &blue, double &red, int &top) {
+            alpha = blue = red = 0;
+            top = img.height();
+            for (int y = 0; y < img.height(); ++y)
+                for (int x = 0; x < img.width(); ++x) {
+                    const QRgb p = img.pixel(x, y);
+                    alpha += qAlpha(p); blue += qBlue(p); red += qRed(p);
+                    if (qAlpha(p) > 40) top = std::min(top, y);
+                }
+        };
+        if (qEnvironmentVariableIsSet("VLCX_AURORA_PNG")) {
+            QImage sheet(1280, 3 * 260, QImage::Format_RGB32);
+            sheet.fill(QColor("#0E0E0E"));
+            QPainter p(&sheet);
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            const double levels[] = { 0.1, 0.5, 1.0 };
+            for (int i = 0; i < 3; ++i)
+                p.drawImage(QRect(0, i * 260, 1280, 250), fire.render(360, 72, 1.0 + i, levels[i], i == 2 ? 0.7 : 0.0));
+            p.end();
+            sheet.save(qEnvironmentVariable("VLCX_AURORA_PNG") + "-fire.png");
+        }
+        double a1, b1, r1, a2, b2, r2;
+        int top1, top2;
+        stats(fire.render(360, 72, 2.0, 0.05, 0), a1, b1, r1, top1);
+        stats(fire.render(360, 72, 2.0, 1.0, 0.8), a2, b2, r2, top2);
+        QVERIFY(a1 > 0);
+        QVERIFY(a2 > a1 * 1.3);               // louder: more fire
+        QVERIFY(top2 < top1);                 // …and taller flames
+        QVERIFY(b2 > r2 * 1.5);               // blue, not orange
+        QVERIFY(fire.render(360, 72, 2.0, 0.5, 0) != fire.render(360, 72, 2.2, 0.5, 0));   // it moves
+    }
+
+    void otherWorldFrames()
+    {
+        OtherWorld world;
+        QElapsedTimer timer;
+        timer.start();
+        const QImage calm = world.render(640, 360, 5.0, 0.1, 0.0);
+        const qint64 firstMs = timer.restart();
+        const QImage lively = world.render(640, 360, 5.0, 1.0, 1.0);
+        const qint64 frameMs = timer.elapsed();
+        qInfo("other world: first frame (builds the layers) %lld ms, then %lld ms a frame", firstMs, frameMs);
+        QVERIFY(frameMs < 60);                                  // fine at 30 fps on modest hardware
+        QCOMPARE(calm.size(), QSize(640, 360));
+        auto brightness = [](const QImage &img) {
+            double sum = 0;
+            for (int y = 0; y < img.height(); y += 2)
+                for (int x = 0; x < img.width(); x += 2)
+                    sum += qGray(img.pixel(x, y));
+            return sum;
+        };
+        QVERIFY(brightness(lively) > brightness(calm));        // the music lights it up
+        QVERIFY(world.render(640, 360, 9.0, 0.3, 0) != world.render(640, 360, 5.0, 0.3, 0));   // it drifts
+        QVERIFY(qGray(calm.pixel(320, 350)) < 40);              // dark ground…
+        QVERIFY(qBlue(calm.pixel(10, 30)) > qRed(calm.pixel(10, 30)));   // …violet-blue sky
+        if (qEnvironmentVariableIsSet("VLCX_AURORA_PNG")) {
+            calm.save(qEnvironmentVariable("VLCX_AURORA_PNG") + "-world-calm.png");
+            lively.save(qEnvironmentVariable("VLCX_AURORA_PNG") + "-world-lively.png");
         }
     }
 

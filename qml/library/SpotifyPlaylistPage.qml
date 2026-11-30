@@ -68,6 +68,20 @@ Item {
                     size: 64
                     color: root.playlistId === "liked" ? Theme.accent : Theme.textMuted
                 }
+                // ✎ on hover: change the VLCx cover (Spotify's stays as it is).
+                HoverHandler { id: coverHover }
+                Rectangle {
+                    anchors.fill: parent
+                    visible: coverHover.hovered
+                    color: "#88000000"
+                }
+                VButton {
+                    objectName: "editCoverButton"
+                    anchors.centerIn: parent
+                    visible: coverHover.hovered
+                    text: qsTr("✎  Edit cover")
+                    onClicked: root.app.choosePlaylistCover({ kind: "spotify", id: root.playlistId, name: root.info.name })
+                }
             }
             ColumnLayout {
                 Layout.fillWidth: true

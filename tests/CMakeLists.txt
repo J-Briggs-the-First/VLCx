@@ -34,6 +34,8 @@ set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/music/TrackMatcher.h ${PROJECT_SOURCE_DIR}/src/music/TrackMatcher.cpp
     ${PROJECT_SOURCE_DIR}/src/music/SpotifyAccount.h ${PROJECT_SOURCE_DIR}/src/music/SpotifyAccount.cpp
     ${PROJECT_SOURCE_DIR}/src/visual/Aurora.h ${PROJECT_SOURCE_DIR}/src/visual/Aurora.cpp
+    ${PROJECT_SOURCE_DIR}/src/visual/BlueFire.h ${PROJECT_SOURCE_DIR}/src/visual/BlueFire.cpp
+    ${PROJECT_SOURCE_DIR}/src/visual/OtherWorld.h ${PROJECT_SOURCE_DIR}/src/visual/OtherWorld.cpp
     ${PROJECT_SOURCE_DIR}/src/platform/Mpris.h ${PROJECT_SOURCE_DIR}/src/platform/Mpris.cpp
 )
 find_package(Qt6 REQUIRED COMPONENTS DBus Gui Network Quick Sql)

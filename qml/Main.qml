@@ -380,9 +380,9 @@ ApplicationWindow {
             player: win.player
             onBackRequested: win.openLibrary("")
             fallbackArt: win.spotifyArt
-            auroraOn: win.cfg.interface_aurora !== false
+            scene: win.scene
             level: win.musicLevel
-            onAuroraToggled: AppSettings.set("interface_aurora", !(win.cfg.interface_aurora !== false))
+            onSceneCycled: AppSettings.set("interface_scene", ({ aurora: "world", world: "none", none: "aurora" })[win.scene])
         }
         // Music playing while you browse: what's on, without leaving the library.
         NowPlayingStrip {
@@ -420,9 +420,23 @@ ApplicationWindow {
             onWheelTurned: (up) => win.wheelAction(up)
         }
 
+        // Blue fire along the bottom bar (Settings → Interface → Music), behind its controls.
+        BlueFire {
+            id: blueFire
+            objectName: "blueFire"
+            anchors { left: controlBar.left; right: controlBar.right; bottom: controlBar.bottom }
+            height: controlBar.height + 64
+            z: 4
+            visible: win.fireOn && controlBar.visible
+            running: visible && win.player.playing
+            level: win.musicLevel
+            opacity: controlBar.opacity * 0.9   // the bar's text stays readable over the flames
+        }
         ControlBar {
             id: controlBar
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            z: 5          // above the blue fire and the now-playing strip
+            seeThrough: win.fireOn
             player: win.player
             opacity: win.chromeVisible ? 1 : 0
             visible: opacity > 0
@@ -527,8 +541,9 @@ ApplicationWindow {
         renameDialog.hint = target.kind === "spotify" ? qsTr("Your name stays when you sync. Leave it empty to use Spotify's name (“%1”).").arg(target.spotifyName || "") : ""
         renameDialog.open()
     }
+    CoverDialog { id: coverDialog; app: win }
     FileDialog {
-        id: coverDialog
+        id: coverFileDialog
         property var target: ({})
         title: qsTr("Choose a cover picture")
         nameFilters: [qsTr("Pictures (*.jpg *.jpeg *.png *.webp *.bmp *.gif)")]
@@ -539,6 +554,7 @@ ApplicationWindow {
         }
     }
     function choosePlaylistCover(target) { coverDialog.target = target; coverDialog.open() }
+    function pickCoverFile(target) { coverFileDialog.target = target; coverFileDialog.open() }
     function linkSpotifyFile(playlistId, pos, title) {
         linkFileDialog.playlistId = playlistId
         linkFileDialog.pos = pos
@@ -576,8 +592,10 @@ ApplicationWindow {
     Waveform {
         id: waveform
         source: win.player.currentUrl
-        enabled: win.waveOnBar || sidebar.timelineShown || (win.isAudio && win.cfg.interface_aurora !== false)
+        enabled: win.waveOnBar || sidebar.timelineShown || (win.isAudio && (win.scene !== "none" || win.fireOn))
     }
+    readonly property string scene: cfg.interface_scene || "aurora"
+    readonly property bool fireOn: cfg.interface_blueFire === true && isAudio
     // The music's loudness right now, for the aurora: the waveform at the playing position, read ~20
     // times a second (the position is estimated between libVLC's time reports, so it keeps up with the beat).
     property real musicLevel: 0
@@ -587,7 +605,7 @@ ApplicationWindow {
     Timer {
         interval: 50
         repeat: true
-        running: win.isAudio && win.player.playing && win.cfg.interface_aurora !== false && !win.libraryOpen
+        running: win.isAudio && win.player.playing && ((win.scene !== "none" && !win.libraryOpen) || win.fireOn)
         onTriggered: {
             const t = win.lastTimeMs + (Date.now() - win.lastTimeAt) * win.player.rate
             if (waveform.ready)

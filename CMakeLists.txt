@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.12.0
+    VERSION 0.13.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -49,6 +49,8 @@ qt_add_qml_module(vlcx
         src/music/TrackMatcher.h src/music/TrackMatcher.cpp
         src/music/SpotifyAccount.h src/music/SpotifyAccount.cpp
         src/visual/Aurora.h src/visual/Aurora.cpp
+        src/visual/BlueFire.h src/visual/BlueFire.cpp
+        src/visual/OtherWorld.h src/visual/OtherWorld.cpp
         src/platform/Mpris.h src/platform/Mpris.cpp
         src/util/TimeFormat.h
     QML_FILES
@@ -118,6 +120,7 @@ qt_add_qml_module(vlcx
         qml/library/FolderPanel.qml
         qml/dialogs/NewPlaylistDialog.qml
         qml/dialogs/RenameDialog.qml
+        qml/dialogs/CoverDialog.qml
         qml/controls/NowPlaying.qml
         qml/controls/NowPlayingStrip.qml
         qml/settings/SettingRow.qml
@@ -157,6 +160,32 @@ if(UNIX AND NOT APPLE)
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/symbolic/apps RENAME ${VLCX_APP_ID}-symbolic.svg)
     install(FILES README.md INSTALL.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 endif()
+
+# ---- Ubuntu/Debian package (tools/package-deb.sh → dist/vlcx_<version>_amd64.deb) ----------------------
+# Library dependencies are worked out by dpkg-shlibdeps; what VLCx loads at run time (VLC's plugins, the
+# QML modules, the SQLite driver) is listed here. Menus and icons are refreshed by dpkg's own triggers.
+set(VLCX_MAINTAINER "VLCx contributors <noreply@vlcx.invalid>" CACHE STRING "Maintainer for the .deb (Name <e-mail>)")
+set(CPACK_GENERATOR "DEB")
+set(CPACK_PACKAGE_NAME "vlcx")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_VENDOR "The VLCx contributors")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Modern media player built on the VLC engine")
+set(CPACK_PACKAGE_DESCRIPTION "VLCx plays everything VLC plays, with an interface that is easier to find your way around: \
+a thin control bar, a media sidebar, a library with continue watching, music like a streaming app with Spotify \
+import, settings in words, and desktop media controls (MPRIS).")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "${VLCX_MAINTAINER}")
+set(CPACK_DEBIAN_PACKAGE_SECTION "video")
+set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/J-Briggs-the-First/VLCx")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS
+    "vlc-plugin-base, vlc-plugin-video-output, libqt6sql6-sqlite, qml6-module-qtquick, qml6-module-qtquick-controls, \
+qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtquick-templates, qml6-module-qtqml-workerscript, \
+qml6-module-qtquick-dialogs, qml6-module-qtquick-shapes")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "vlc-plugin-samba, vlc-plugin-access-extra")
+include(CPack)
 
 option(VLCX_BUILD_TESTS "Build the test suites (needs ffmpeg at test time)" ON)
 if(VLCX_BUILD_TESTS)

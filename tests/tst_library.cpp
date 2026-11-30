@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImageReader>
+#include <QImage>
 #include <QProcess>
 #include <QSettings>
 #include <QSignalSpy>
@@ -533,6 +534,56 @@ private slots:
         QVERIFY(!lib.browse("music:songs").at(1).toMap().value("liked").toBool() || lib.browse("music:songs").size() == 3);
         lib.setLiked(highway, false);
         QCOMPARE(lib.browse("music:liked").size(), 0);
+    }
+
+    void playlistCovers()
+    {
+        Library lib;
+        setUp(lib, "covers");
+        lib.saveSpotifyPlaylist({ { "id", "pl" }, { "name", "Mix" }, { "image", "https://example.invalid/spotify-cover.jpg" } },
+                                { QVariantMap { { "id", "t1" }, { "title", "A" }, { "artist", "B" }, { "album", "Al" },
+                                                { "image", "https://example.invalid/album.jpg" } } });
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);
+        QImage pic(40, 40, QImage::Format_RGB32);
+        pic.fill(Qt::red);
+        const QString chosen = m_dir.filePath("my-cover.png");
+        QVERIFY(pic.save(chosen));
+
+        // The VLCx cover is yours; Spotify's stays as it was.
+        lib.setSpotifyPlaylistCover("pl", chosen);
+        QVariantMap p = lib.spotifyPlaylist("pl");
+        const QString first = p.value("customImage").toString();
+        QVERIFY(first.startsWith("file:"));
+        QVERIFY(QFileInfo::exists(QUrl(first).toLocalFile()));
+        QCOMPARE(p.value("image").toString(), first);                                  // shown: yours
+        QCOMPARE(p.value("spotifyImage").toString(), QStringLiteral("https://example.invalid/spotify-cover.jpg"));
+        // A sync changes Spotify's cover and leaves yours alone.
+        lib.saveSpotifyPlaylist({ { "id", "pl" }, { "name", "Mix" }, { "image", "https://example.invalid/new-spotify-cover.jpg" } }, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);
+        p = lib.spotifyPlaylist("pl");
+        QCOMPARE(p.value("customImage").toString(), first);
+        QCOMPARE(p.value("spotifyImage").toString(), QStringLiteral("https://example.invalid/new-spotify-cover.jpg"));
+        // Choosing again: a new file, the old one removed; re-choosing the current cover file works too.
+        lib.setSpotifyPlaylistCover("pl", QUrl(first).toLocalFile());
+        const QString second = lib.spotifyPlaylist("pl").value("customImage").toString();
+        QVERIFY(second != first);
+        QVERIFY(QFileInfo::exists(QUrl(second).toLocalFile()));
+        QVERIFY(!QFileInfo::exists(QUrl(first).toLocalFile()));
+        // A song's album art (a web address) is kept as it is.
+        lib.setSpotifyPlaylistCover("pl", "https://example.invalid/album.jpg");
+        QCOMPARE(lib.spotifyPlaylist("pl").value("image").toString(), QStringLiteral("https://example.invalid/album.jpg"));
+        QVERIFY(!QFileInfo::exists(QUrl(second).toLocalFile()));
+        // Back to Spotify's.
+        lib.setSpotifyPlaylistCover("pl", "");
+        p = lib.spotifyPlaylist("pl");
+        QVERIFY(p.value("customImage").toString().isEmpty());
+        QCOMPARE(p.value("image").toString(), p.value("spotifyImage").toString());
+        // Your own playlists: just the VLCx cover.
+        const int own = lib.createPlaylist("Mine");
+        lib.setPlaylistCover(own, chosen);
+        QVERIFY(lib.playlists().first().toMap().value("image").toString().startsWith("file:"));
+        lib.setPlaylistCover(own, "");
+        QVERIFY(lib.playlists().first().toMap().value("image").toString().isEmpty());
     }
 
     void spotifyAccountFlow()

@@ -9,8 +9,8 @@
 #include <cmath>
 
 namespace {
-constexpr int kWidth = 240;      // drawn at this size, then scaled up with smooth filtering
-constexpr int kHeight = 110;
+constexpr int kWidth = 320;      // drawn at this size, then scaled up with smooth filtering
+constexpr int kHeight = 200;
 
 struct Curtain {
     double base;     // where the curtain's edge hangs (0 = top)
@@ -22,10 +22,11 @@ struct Curtain {
     double tail;     // how far the rays trail down
 };
 // Curtains hang from the top: each has a sharp, bright lower edge with rays rising from it.
+// Tall curtains: edges low in the sky, rays reaching far up (tail = how fast they fade upwards).
 constexpr Curtain kCurtains[] = {
-    { 0.62, 0.12, 1.1, 0.045, 46.0, 1.00, 2.6 },
-    { 0.48, 0.10, 0.8, -0.030, 64.0, 0.60, 2.0 },
-    { 0.74, 0.08, 1.7, 0.070, 90.0, 0.40, 3.4 },
+    { 0.80, 0.10, 1.1, 0.045, 56.0, 1.00, 1.45 },
+    { 0.64, 0.09, 0.8, -0.030, 76.0, 0.62, 1.15 },
+    { 0.88, 0.06, 1.7, 0.070, 104.0, 0.42, 2.0 },
 };
 }
 
@@ -94,21 +95,32 @@ void Aurora::tick()
     const double dt = std::min(0.1, (now - m_lastMs) / 1000.0);
     m_lastMs = now;
     // Follow the music softly; a sudden rise above the recent average sends a flare.
-    m_smoothLevel += (m_level - m_smoothLevel) * std::min(1.0, dt * 6.0);
-    m_slowLevel += (m_level - m_slowLevel) * std::min(1.0, dt * 0.8);
+    m_smoothLevel += (m_level - m_smoothLevel) * std::min(1.0, dt * 8.0);
+    m_slowLevel += (m_level - m_slowLevel) * std::min(1.0, dt * 0.7);
+    // A beat: a rise above the recent average (with a short rest between beats). It flares the rays
+    // and sends a bright pulse travelling along the curtains, as real auroras ripple.
     const double rise = m_level - m_slowLevel;
-    if (rise > 0.18)
-        m_flare = std::max(m_flare, std::min(1.0, rise * 2.2));
-    m_flare = std::max(0.0, m_flare - dt * 1.6);
-    m_phase += dt * (0.6 + 1.4 * m_smoothLevel);   // loud passages move faster
+    m_beatRest = std::max(0.0, m_beatRest - dt);
+    if (rise > 0.12 && m_beatRest <= 0) {
+        m_flare = std::max(m_flare, std::min(1.0, 0.35 + rise * 2.5));
+        m_pulseX = QRandomGenerator::global()->generateDouble() * 0.6 + 0.2;   // where it starts
+        m_pulseAge = 0;
+        m_beatRest = 0.22;
+    }
+    m_flare = std::max(0.0, m_flare - dt * 1.8);
+    m_pulseAge += dt;
+    m_phase += dt * (0.5 + 1.8 * m_smoothLevel);   // loud passages move faster
     update();
 }
 
-QImage Aurora::render(int width, int height, double t, double level, double flare) const
+QImage Aurora::render(int width, int height, double t, double level, double flare, double pulseX, double pulseAge) const
 {
     QImage img(width, height, QImage::Format_ARGB32_Premultiplied);
     img.fill(Qt::transparent);
-    const double glow = (0.38 + 0.85 * level + 0.5 * flare) * m_intensity;
+    const double glow = (0.30 + 0.62 * level + 0.32 * flare) * m_intensity;
+    // Loud music stretches the rays higher and widens the sway.
+    const double reach = 1.0 - 0.35 * level - 0.15 * flare;
+    const double swing = 1.0 + 0.8 * level;
 
     // Per column: each curtain's edge height and ray strength (the curtains vary mostly across the sky).
     struct Column { double edge[3]; double ray[3]; double fold[3]; };
@@ -117,20 +129,25 @@ QImage Aurora::render(int width, int height, double t, double level, double flar
         const double u = double(x) / width;
         for (int k = 0; k < 3; ++k) {
             const Curtain &c = kCurtains[k];
-            cols[x].edge[k] = c.base + c.sway * (fbm(u * c.freq * 6.0 + t * c.speed * 6.0 + k * 31.0) - 0.5) * 2.0
+            cols[x].edge[k] = c.base + c.sway * swing * (fbm(u * c.freq * 6.0 + t * c.speed * 6.0 + k * 31.0) - 0.5) * 2.0
                               + 0.03 * std::sin(u * 9.0 + t * 0.7 + k);
             // Rays: fine vertical striations that shimmer sideways; the flare makes them sharper.
             const double r = noise(u * c.rays + t * (0.9 + 0.6 * k) + k * 101.0);
             cols[x].ray[k] = std::pow(r, 1.6 - 0.6 * flare);
             // Folds: brighter and dimmer stretches along the curtain, drifting slowly.
             cols[x].fold[k] = 0.25 + 0.95 * std::pow(fbm(u * 2.2 - t * 0.12 + k * 13.0), 1.6);
+            // The beat's pulse: two bright fronts running outwards along the curtain, fading as they go.
+            if (pulseAge < 1.4) {
+                const double d = std::abs(u - pulseX) - pulseAge * 0.55;
+                cols[x].fold[k] += 0.7 * std::exp(-d * d * 260.0) * (1.0 - pulseAge / 1.4);
+            }
         }
     }
 
     for (int y = 0; y < height; ++y) {
         const double v = double(y) / height;
-        // Fade in from the very top and out below the lowest edge, so it melts into the page.
-        const double vmask = std::clamp(v * 10.0, 0.0, 1.0) * std::clamp((1.0 - v) * 3.0, 0.0, 1.0);
+        // Fade in just below the top bar and out under the lowest edge, so it melts into the page.
+        const double vmask = std::clamp(v * 14.0, 0.0, 1.0) * std::clamp((1.0 - v) * 6.0, 0.0, 1.0);
         auto *line = reinterpret_cast<QRgb *>(img.scanLine(y));
         for (int x = 0; x < width; ++x) {
             const double u = double(x) / width;
@@ -150,7 +167,7 @@ QImage Aurora::render(int width, int height, double t, double level, double flar
                 } else {
                     // The curtain: brightest at the edge, rays rising and fading upwards.
                     const double rays = 0.25 + 0.75 * cols[x].ray[k];
-                    i = std::exp(-h * c.tail) * rays * (0.55 + 0.45 * std::exp(-h * 18.0));
+                    i = std::exp(-h * c.tail * reach) * rays * (0.55 + 0.45 * std::exp(-h * 18.0));
                     if (h < 0.05) {                       // the edge: green-white
                         const double m = h / 0.05;
                         cr = 0.55 - 0.40 * m; cg = 1.0; cb = 0.78 - 0.30 * m;
@@ -183,7 +200,7 @@ QSGNode *Aurora::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         delete node;
         return nullptr;
     }
-    const QImage frame = render(kWidth, kHeight, m_phase, m_smoothLevel, m_flare);
+    const QImage frame = render(kWidth, kHeight, m_phase, m_smoothLevel, m_flare, m_pulseX, m_pulseAge);
     if (!node) {
         node = window()->createImageNode();
         node->setOwnsTexture(true);

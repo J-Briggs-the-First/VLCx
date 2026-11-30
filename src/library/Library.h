@@ -154,6 +154,8 @@ public:
     Q_INVOKABLE void setSpotifyPlaylistCover(const QString &id, const QString &imagePath);
     Q_INVOKABLE void moveSpotifyPlaylist(const QString &id, int to);
     Q_INVOKABLE void setPlaylistCover(int id, const QString &imagePath);
+    // Pictures to choose a cover from: the album art of the playlist's songs, each once ([{ url, label }]).
+    Q_INVOKABLE QVariantList playlistArtChoices(const QString &spotifyId, int playlistId = -1) const;
     Q_INVOKABLE void movePlaylist(int id, int to);
     // Spotify's album picture for a local file that a Spotify track matched ("" if none): the cover
     // for songs without one of their own.

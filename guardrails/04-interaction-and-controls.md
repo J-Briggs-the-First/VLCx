@@ -32,7 +32,9 @@ The top bar **is** the window's title bar (`Player.png`): cone, ⋯, library, **
 - **Music never takes the window away.** Playing a song from the library (a list, an album, a playlist) keeps you where you are. A now-playing strip above the bar shows the cover, title, artist and album, with ♥. The strip, or ⤢, opens the full now-playing screen, and **Esc or "‹ Back to library"** goes back. Video still takes the window.
 - **Shuffle and repeat** sit beside the play controls when music plays. Shuffle is a real shuffle: every item once before any repeats, and Previous walks back through what played. Repeat cycles off → playlist → album → song.
 - **The mouse wheel** changes the volume only over the video and the top and bottom bars. Over the library, lists and side panels it scrolls, even when the list is at its end.
-- **Aurora** (Settings → Interface → *Aurora while music plays*, or the toggle on the now-playing screen): northern lights below the top bar, following the music's loudness.
+- **Now-playing scene** (Settings → Interface → *Now-playing scene*, or the scene button on the now-playing screen, which cycles): *Aurora* (default), *Another world* (full-screen alien landscape; the cover moves to the bottom-left) or *Cover only*. Scenes follow the music's loudness and beats, and run only while visible and playing.
+- **Blue fire** (Settings → Interface, **off by default**): flames along the bottom bar while music plays. The bar turns see-through over it, and its text must stay readable. Never on video.
+- **Playlist covers:** hovering a playlist's cover (page header or tile) shows *Edit cover*, which opens the cover dialog. A Spotify playlist has **two independent covers**: VLCx's (yours, local) and Spotify's (refreshed on sync, read-only here). Syncing never replaces yours; *Use Spotify's cover* removes yours.
 
 ## Show and hide
 

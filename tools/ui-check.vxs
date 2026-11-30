@@ -117,7 +117,7 @@ expect sidebar.tab === "audio"
 shot 12-sidebar-audio-eq
 key H
 key H
-wait 300
+wait 700
 expect player.subtitleDelay === 100
 key Ctrl+E
 wait 400
@@ -465,10 +465,24 @@ eval closeLibrary()
 wait 2500
 expect !libraryOpen
 shot 48-now-playing-aurora
+# Another world: the scene fills the screen; the cover steps aside
+eval AppSettings.set("interface_scene", "world")
+wait 2500
+shot 49-now-playing-other-world
+eval AppSettings.set("interface_scene", "aurora")
 key Esc
 wait 600
 expect libraryOpen
 # On the desktop bus: VLCx's media controls (MPRIS) answer, on the check's private bus
+# Blue fire along the bottom bar (an option), rising with the music
+eval AppSettings.set("interface_blueFire", true)
+wait 1500
+expect blueFire.visible
+expect blueFire.running
+shot 50-blue-fire-bar
+eval AppSettings.set("interface_blueFire", false)
+wait 300
+expect !blueFire.visible
 expect mpris.registered
 expect mpris.metadata().hasOwnProperty("xesam:title")
 # Playlist tiles: your own name (kept across syncs) and order
@@ -480,9 +494,18 @@ eval libraryView.go("music:playlists")
 wait 900
 rclick 330 300
 wait 600
-shot 49-playlist-tile-menu
+shot 51-playlist-tile-menu
 key Esc
 wait 300
+# The cover dialog: the VLCx cover and Spotify's, side by side and independent
+eval choosePlaylistCover({ kind: "spotify", id: "roadtrip", name: "Road Trip 2026" })
+wait 700
+expect coverDialog.opened
+expect coverDialog.spotify
+shot 52-cover-dialog
+key Esc
+wait 400
+expect !coverDialog.opened
 # Liked songs and an album page
 eval library.setLiked(library.browse("music:songs")[0].path, true)
 eval openLibrary("music:liked")
@@ -490,7 +513,7 @@ wait 900
 expect library.browse("music:liked").length === 1
 eval libraryView.go("music:album:The Seek Bars\tNight Drive")
 wait 1500
-shot 50-music-album
+shot 53-music-album
 eval openLibrary("")
 key Esc
 wait 400

@@ -87,8 +87,11 @@ const QList<QVariantMap> &schema()
         l << choice(entry("interface_waveform", "interface", "Seek bar", tr("Show the sound on the seek bar"),
                           tr("Draws how loud each moment is, so quiet and loud parts are easy to find. The sound is read once in the background and remembered."), "choice", "off"),
                     { { "off", tr("Never") }, { "music", tr("For music") }, { "always", tr("For everything") } });
-        l << entry("interface_aurora", "interface", "Music", tr("Aurora while music plays"),
-                   tr("A northern-lights glow below the top bar of the now-playing screen, moving with the music's loudness. Drawn small and scaled up, so it costs little."), "bool", true);
+        l << choice(entry("interface_scene", "interface", "Music", tr("Now-playing scene"),
+                          tr("What fills the now-playing screen while music plays, moving with the music: northern lights hanging below the top bar, or another world (an alien sky, a ringed planet, drifting lights) across the whole screen."), "choice", "aurora"),
+                    { { "aurora", tr("Aurora") }, { "world", tr("Another world") }, { "none", tr("Just the cover") } });
+        l << entry("interface_blueFire", "interface", "Music", tr("Blue fire on the bottom bar"),
+                   tr("Blue gas flames burn along the bottom bar while music plays, rising with the music. The bar turns see-through so they show behind the controls."), "bool", false);
         l << entry("interface_osd", "interface", "On-screen messages", tr("Show on-screen messages"),
                    tr("Short messages over the video, such as the volume when you change it."), "bool", true);
         l << entry("interface_osdKeys", "interface", "On-screen messages", tr("Name the key that was pressed"),
@@ -276,6 +279,10 @@ void AppSettings::load()
             v = e.value(QStringLiteral("default"));
         m_values.insert(key, v);
     }
+    // 0.12's "Aurora while music plays" switch became the now-playing scene: keep "off" as "Cover only".
+    if (!store->contains(QStringLiteral("settings/interface_scene"))
+        && store->value(QStringLiteral("settings/interface_aurora")).toString() == QLatin1String("false"))
+        m_values.insert(QStringLiteral("interface_scene"), QStringLiteral("none"));
     // Hidden values the app keeps for itself ("state_…": window geometry, subtitle style), not listed.
     store->beginGroup(QStringLiteral("state"));
     for (const QString &k : store->childKeys())

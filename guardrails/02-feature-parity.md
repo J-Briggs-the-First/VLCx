@@ -21,6 +21,7 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Playback speed, faster/slower | Sidebar → Playback (slider and presets); right-click → Playback → Speed; `+` `-` `=` | §5 | done |
 | Frame by frame (E) | Hotkey, right-click → Playback | §3 | planned |
 | Loop / random | Repeat off / playlist / **album** / song and a true shuffle (every item once): bar buttons for music, queue panel, right-click → Playlist, sidebar; L / R | §6 | done (album repeat and Fisher-Yates shuffle 0.12.0) |
+| Audio visualisations | Now-playing scenes: Aurora, Another world, Cover only; Blue fire on the bottom bar (off by default). Follow loudness and beats from the waveform analysis | — | done (0.13.0); VLC's spectrum/goom/projectM visualisers are not offered |
 | D-Bus / MPRIS control, remote | MPRIS 2 (media keys, desktop media panel, lock screen, `playerctl`) and `org.vlcx.VLCx`; `vlcx --remote <command>` | — | done (0.12.0) |
 | A→B loop | Sidebar → Playback → Repeat | §5 | done |
 | Reverse playback | Sidebar → Playback (shown disabled) | §5 | blocked: libVLC 3 cannot play most formats backwards |
@@ -63,6 +64,7 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Media library | Library (Ctrl+L): Home, Videos, Music, Network, Playlists, Recent, Pins; thumbnails, progress, sort, views, search | §6 | done |
 | (VLCx) Music like a streaming app | Music → Albums, Artists, Songs, **Playlists, Liked**, Genres, Folders; album and artist pages with Play/Shuffle; ♥ on songs | §6 | done (0.11.0) |
 | (VLCx) Spotify import | Music → Playlists → Import from Spotify: Liked Songs and playlists rebuilt from local files; gaps in red with Play in Spotify / YouTube Music / choose a file / find in a store | — | done (0.11.0); real-account check by the owner pending |
+| (VLCx) Playlist covers | Hover a cover → *Edit cover*: a picture, a song's album art, or Spotify's. VLCx's cover and Spotify's are independent; sync never replaces yours | — | done (0.13.0) |
 | Music by album / artist / genre / song | Library → Music tabs: Albums (default), Artists, Songs, Genres, Folders; cover art; track order | §6 | done |
 | Now playing for audio | Big cover art, title, artist, album; radio “now playing” song | §6 | done |
 | Compact library beside the video | Click the show/folder name at the top | §6 | done |

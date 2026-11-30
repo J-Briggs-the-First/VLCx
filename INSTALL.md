@@ -4,10 +4,45 @@ VLCx installs as an ordinary desktop app. It gets an entry in your applications 
 
 | Platform | How | Status |
 |---|---|---|
-| **Ubuntu 24.04+, Debian 13+** | [Install from source](#1-install-on-ubuntu-or-debian) with `tools/install.sh` | ✅ tested |
+| **Ubuntu 24.04+** | [Build a `.deb` package and install it with apt](#install-the-deb-recommended) | ✅ tested (built, dependencies checked, installed in a dry run) |
+| **Ubuntu 24.04+, Debian 13+** | [Install from source for your user](#1-install-on-ubuntu-or-debian) with `tools/install.sh` | ✅ tested |
 | Fedora, Arch, openSUSE | [Same steps, other package names](#other-linux-distributions) | ⚠️ untested |
 | Any recent Linux, no install | [Portable AppImage](#portable-appimage) you build once | ⚠️ recipe ready, not built here yet |
 | Flatpak, Windows, macOS, Android, web | Not yet; see the [roadmap](docs/roadmap.md) | 🗓️ planned |
+
+---
+
+## Install the .deb (recommended)
+
+This builds VLCx into an ordinary Ubuntu package. apt then installs it **for everyone on the computer**, pulls in the VLC engine and Qt packages it needs, and can remove it cleanly. It appears in your applications menu as **VLCx**, with the cone icon.
+
+**1. Install the build packages** (once): the `apt-get` line in [step 1 below](#step-1-install-the-packages-it-builds-against-and-runs-with), plus `dpkg-dev`:
+
+```bash
+sudo apt-get install -y dpkg-dev
+```
+
+**2. Get the code** ([step 2 below](#step-2-get-the-code)), then build the package:
+
+```bash
+tools/package-deb.sh
+```
+
+It builds a release version in `build-deb/` and writes `dist/vlcx_<version>_amd64.deb`.
+
+**3. Install it:**
+
+```bash
+sudo apt install ./dist/vlcx_*_amd64.deb
+```
+
+(The `./` matters: it tells apt this is a file, not a package name.)
+
+- **Update:** `git pull`, run `tools/package-deb.sh` again, and install the new `.deb` the same way.
+- **Remove:** `sudo apt remove vlcx`. Your settings and library stay in your home folder.
+- **Already installed with `tools/install.sh`?** Remove that copy first with `tools/install.sh --uninstall`, so the menu doesn't show VLCx twice.
+- **Which Ubuntu:** build on the release you'll install on. A package built on 24.04 works on 24.04 and later.
+- The package **depends** on `vlc-plugin-base`, `vlc-plugin-video-output`, the Qt 6 QML modules and `libqt6sql6-sqlite`. It **recommends** `vlc-plugin-samba` and `vlc-plugin-access-extra` (Windows shares and more network sources); apt installs those too unless you turn recommends off.
 
 ---
 

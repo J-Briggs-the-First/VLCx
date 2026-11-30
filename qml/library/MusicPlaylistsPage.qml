@@ -37,6 +37,7 @@ Flickable {
         VMenuItem {
             visible: root.menuTarget.customCover === true
             text: root.menuTarget.kind === "spotify" ? qsTr("Use Spotify's cover") : qsTr("Remove the cover")
+            // (the VLCx cover only; Spotify's own cover is never changed)
             iconName: "close"
             onTriggered: root.menuTarget.kind === "spotify" ? root.library.setSpotifyPlaylistCover(root.menuTarget.id, "")
                                                             : root.library.setPlaylistCover(root.menuTarget.id, "")
@@ -137,6 +138,7 @@ Flickable {
                     onClicked: root.open(modelData.location)
                     onMenuRequested: root.showMenu({ kind: "spotify", id: modelData.id, name: modelData.name,
                                                      spotifyName: modelData.spotifyName, customCover: modelData.customCover }, sTile)
+                    onCoverRequested: root.app.choosePlaylistCover({ kind: "spotify", id: modelData.id, name: modelData.name })
                 }
             }
         }
@@ -168,6 +170,7 @@ Flickable {
                     line: qsTr("%n item(s)", "", modelData.count)
                     onClicked: root.open("playlist:" + modelData.id)
                     onMenuRequested: root.showMenu({ kind: "own", id: modelData.id, name: modelData.name, customCover: (modelData.image || "") !== "" }, oTile)
+                    onCoverRequested: root.app.choosePlaylistCover({ kind: "own", id: modelData.id, name: modelData.name })
                 }
             }
         }
@@ -176,6 +179,7 @@ Flickable {
     component PlaylistTile: AbstractButton {
         id: tile
         signal menuRequested()
+        signal coverRequested()
         property string title
         property string image
         property string line
@@ -223,6 +227,15 @@ Flickable {
                     name: tile.liked ? "heartFilled" : "music"
                     size: 56
                     color: tile.liked ? Theme.accent : Theme.textMuted
+                }
+                IconButton {   // ✎ on hover: the cover dialog
+                    objectName: "tileEditCover"
+                    anchors { right: parent.right; bottom: parent.bottom; margins: 6 }
+                    visible: tile.hovered
+                    iconName: "edit"
+                    tip: qsTr("Edit cover")
+                    onClicked: tile.coverRequested()
+                    background: Rectangle { radius: Theme.radiusSm; color: "#CC000000" }
                 }
             }
             Label {

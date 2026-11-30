@@ -29,7 +29,9 @@ Rectangle {
     function closePopups() { tracks.close() }
 
     implicitHeight: Theme.barHeight
-    color: Theme.surface
+    // With the blue fire behind it, the bar turns see-through so the flames show behind the controls.
+    property bool seeThrough: false
+    color: seeThrough ? Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.68) : Theme.surface
 
     HoverHandler { id: hover }
 
