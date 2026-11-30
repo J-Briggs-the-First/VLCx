@@ -7,7 +7,7 @@
 #include <QFileInfo>
 #include <QUrl>
 
-#include <vlc/vlc.h>
+#include "engine/LibVlc.h"
 
 #include <algorithm>
 
@@ -23,7 +23,8 @@ void VlcPlayer::resetMarks()
     }
     QVariantList files;
     const QUrl url = currentUrl();
-    if (url.isLocalFile()) {
+    // Subtitle files only matter for video; a 1,500-song music folder isn't scanned on every song.
+    if (url.isLocalFile() && mediaKind(url.fileName()) != QLatin1String("audio")) {
         for (const QString &f : siblingSubtitleFiles(url.toLocalFile()))
             files.append(QVariantMap { { QStringLiteral("url"), QUrl::fromLocalFile(f) }, { QStringLiteral("name"), QFileInfo(f).fileName() } });
     }

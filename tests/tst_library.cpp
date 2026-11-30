@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QImageReader>
+#include <QImage>
 #include <QProcess>
 #include <QSettings>
 #include <QSignalSpy>
@@ -480,6 +481,7 @@ private slots:
                                                 { "durationMs", 20000 } },
                                   QVariantMap { { "id", "t3" }, { "title", "Last Exit" }, { "artist", "The Seek Bars" },
                                                 { "durationMs", 200000 } } });
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);   // matching runs in the background
         QVERIFY(changed.count() >= 1);
         QVariantList tracks = lib.spotifyTracks("pl1");
         QCOMPARE(tracks.size(), 3);
@@ -505,6 +507,7 @@ private slots:
                                 { QVariantMap { { "id", "t3" }, { "title", "Last Exit" }, { "artist", "The Seek Bars" } },
                                   QVariantMap { { "id", "t2" }, { "title", "Neon Rain (feat. Somebody)" }, { "artist", "The Seek Bars" } },
                                   QVariantMap { { "id", "t1" }, { "title", "Highway - 2026 Remaster" }, { "artist", "The Seek Bars" } } });
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);   // matching runs in the background
         tracks = lib.spotifyTracks("pl1");
         QCOMPARE(state(0), QStringLiteral("linked"));                    // Last Exit, now first
         QCOMPARE(state(1), QStringLiteral("missing"));                   // still rejected
@@ -514,6 +517,7 @@ private slots:
         // Liked Songs is listed first; removing a playlist removes its tracks.
         lib.saveSpotifyPlaylist({ { "id", "liked" }, { "name", "Liked Songs" } },
                                 { QVariantMap { { "id", "t1" }, { "title", "Highway" }, { "artist", "The Seek Bars" } } });
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);   // matching runs in the background
         QCOMPARE(lib.spotifyPlaylists().first().toMap().value("id").toString(), QStringLiteral("liked"));
         lib.removeSpotifyPlaylist("pl1");
         QCOMPARE(lib.spotifyPlaylists().size(), 1);
@@ -530,6 +534,56 @@ private slots:
         QVERIFY(!lib.browse("music:songs").at(1).toMap().value("liked").toBool() || lib.browse("music:songs").size() == 3);
         lib.setLiked(highway, false);
         QCOMPARE(lib.browse("music:liked").size(), 0);
+    }
+
+    void playlistCovers()
+    {
+        Library lib;
+        setUp(lib, "covers");
+        lib.saveSpotifyPlaylist({ { "id", "pl" }, { "name", "Mix" }, { "image", "https://example.invalid/spotify-cover.jpg" } },
+                                { QVariantMap { { "id", "t1" }, { "title", "A" }, { "artist", "B" }, { "album", "Al" },
+                                                { "image", "https://example.invalid/album.jpg" } } });
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);
+        QImage pic(40, 40, QImage::Format_RGB32);
+        pic.fill(Qt::red);
+        const QString chosen = m_dir.filePath("my-cover.png");
+        QVERIFY(pic.save(chosen));
+
+        // The VLCx cover is yours; Spotify's stays as it was.
+        lib.setSpotifyPlaylistCover("pl", chosen);
+        QVariantMap p = lib.spotifyPlaylist("pl");
+        const QString first = p.value("customImage").toString();
+        QVERIFY(first.startsWith("file:"));
+        QVERIFY(QFileInfo::exists(QUrl(first).toLocalFile()));
+        QCOMPARE(p.value("image").toString(), first);                                  // shown: yours
+        QCOMPARE(p.value("spotifyImage").toString(), QStringLiteral("https://example.invalid/spotify-cover.jpg"));
+        // A sync changes Spotify's cover and leaves yours alone.
+        lib.saveSpotifyPlaylist({ { "id", "pl" }, { "name", "Mix" }, { "image", "https://example.invalid/new-spotify-cover.jpg" } }, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);
+        p = lib.spotifyPlaylist("pl");
+        QCOMPARE(p.value("customImage").toString(), first);
+        QCOMPARE(p.value("spotifyImage").toString(), QStringLiteral("https://example.invalid/new-spotify-cover.jpg"));
+        // Choosing again: a new file, the old one removed; re-choosing the current cover file works too.
+        lib.setSpotifyPlaylistCover("pl", QUrl(first).toLocalFile());
+        const QString second = lib.spotifyPlaylist("pl").value("customImage").toString();
+        QVERIFY(second != first);
+        QVERIFY(QFileInfo::exists(QUrl(second).toLocalFile()));
+        QVERIFY(!QFileInfo::exists(QUrl(first).toLocalFile()));
+        // A song's album art (a web address) is kept as it is.
+        lib.setSpotifyPlaylistCover("pl", "https://example.invalid/album.jpg");
+        QCOMPARE(lib.spotifyPlaylist("pl").value("image").toString(), QStringLiteral("https://example.invalid/album.jpg"));
+        QVERIFY(!QFileInfo::exists(QUrl(second).toLocalFile()));
+        // Back to Spotify's.
+        lib.setSpotifyPlaylistCover("pl", "");
+        p = lib.spotifyPlaylist("pl");
+        QVERIFY(p.value("customImage").toString().isEmpty());
+        QCOMPARE(p.value("image").toString(), p.value("spotifyImage").toString());
+        // Your own playlists: just the VLCx cover.
+        const int own = lib.createPlaylist("Mine");
+        lib.setPlaylistCover(own, chosen);
+        QVERIFY(lib.playlists().first().toMap().value("image").toString().startsWith("file:"));
+        lib.setPlaylistCover(own, "");
+        QVERIFY(lib.playlists().first().toMap().value("image").toString().isEmpty());
     }
 
     void spotifyAccountFlow()
@@ -558,9 +612,20 @@ private slots:
         account.connectAccount();
         QTRY_COMPARE_WITH_TIMEOUT(account.state(), QStringLiteral("connected"), 10000);
         QCOMPARE(account.userName(), QStringLiteral("Demo Listener"));
-        QTRY_COMPARE_WITH_TIMEOUT(account.playlists().size(), 3, 10000);   // Liked Songs + two (paged one by one)
+        QTRY_COMPARE_WITH_TIMEOUT(account.playlists().size(), 4, 10000);   // Liked Songs + three (paged one by one)
         QCOMPARE(account.playlists().first().toMap().value("id").toString(), QStringLiteral("liked"));
-        QCOMPARE(account.playlists().first().toMap().value("count").toInt(), 5);
+        QTRY_COMPARE_WITH_TIMEOUT(account.playlists().first().toMap().value("count").toInt(), 5, 5000);   // after one 429
+        auto playlist = [&](const QString &id) {
+            for (const QVariant &v : account.playlists())
+                if (v.toMap().value("id").toString() == id)
+                    return v.toMap();
+            return QVariantMap();
+        };
+        QCOMPARE(playlist("roadtrip").value("count").toInt(), 8);            // "items.total" (2026 shape)
+        QVERIFY(playlist("roadtrip").value("readable").toBool());
+        QVERIFY(!playlist("editorial").value("readable").toBool());          // followed, not owned
+        QCOMPARE(playlist("editorial").value("count").toInt(), -1);          // Spotify gives no count
+        QVERIFY(!playlist("editorial").value("why").toString().isEmpty());
 
         // The refresh token is kept, readable only by you; a new session is signed in from it.
         const QFileInfo token(m_dir.filePath("spotify.json"));
@@ -570,18 +635,43 @@ private slots:
         again.setTokenFile(token.filePath());
         QCOMPARE(again.state(), QStringLiteral("connected"));
 
-        // Import Liked Songs (paged two at a time) and a playlist with a removed track in it.
+        // Import Liked Songs (paged two at a time), a playlist (2026 "item" entries, with an episode, a
+        // Spotify local file and a removed song; its first page answers 401 once), and a followed playlist
+        // Spotify refuses: that one is reported, the others still come in.
         QSignalSpy finished(&account, &SpotifyAccount::importFinished);
-        account.importPlaylists({ "liked", "roadtrip" });
+        account.importPlaylists({ "liked", "editorial", "roadtrip" });
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!lib.matching(), 15000);
         QCOMPARE(finished.first().at(0).toInt(), 2);
-        QCOMPARE(finished.first().at(1).toInt(), 10);
+        QCOMPARE(finished.first().at(1).toInt(), 11);
+        QCOMPARE(account.importProblems().size(), 1);
+        QCOMPARE(account.importProblems().first().toMap().value("id").toString(), QStringLiteral("editorial"));
+        QVERIFY(account.importProblems().first().toMap().value("reason").toString().contains("403"));
         QCOMPARE(lib.spotifyPlaylists().size(), 2);
         QCOMPARE(lib.spotifyTracks("liked").size(), 5);
         const QVariantList road = lib.spotifyTracks("roadtrip");
-        QCOMPARE(road.size(), 5);
+        QCOMPARE(road.size(), 6);                                           // the episode and the removed song left out
         QCOMPARE(road.at(1).toMap().value("artist").toString(), QStringLiteral("The Seek Bars, The Cones"));
+        QCOMPARE(road.at(4).toMap().value("title").toString(), QStringLiteral("Garage Demo"));
+        QCOMPARE(road.at(4).toMap().value("id").toString(), QString());   // a Spotify local file: no id
         QCOMPARE(lib.spotifyPlaylist("roadtrip").value("name").toString(), QStringLiteral("Road Trip"));
+
+        // An account that isn't on the app's user list: told exactly what to do, and not left half signed in.
+        QProcess unregistered;
+        unregistered.start(QStringLiteral("python3"), { QStringLiteral(VLCX_SOURCE_DIR "/tools/fake-spotify.py"), QStringLiteral("0"),
+                                                        QStringLiteral("--unregistered") });
+        QVERIFY(unregistered.waitForReadyRead(10000));
+        const QString base2 = QStringLiteral("http://127.0.0.1:") + QString::fromLatin1(unregistered.readLine().trimmed().mid(6));
+        SpotifyAccount stranger;
+        stranger.setEndpoints(base2, base2 + "/v1");
+        stranger.setTokenFile(m_dir.filePath("spotify-stranger.json"));
+        stranger.setClientId("test-client");
+        stranger.connectAccount();
+        QTRY_VERIFY_WITH_TIMEOUT(stranger.error().contains("User Management"), 10000);
+        QCOMPARE(stranger.state(), QStringLiteral("disconnected"));
+        QVERIFY(!QFileInfo::exists(m_dir.filePath("spotify-stranger.json")));
+        unregistered.kill();
+        unregistered.waitForFinished();
 
         // Disconnect forgets the account, keeps the imports.
         account.disconnectAccount();

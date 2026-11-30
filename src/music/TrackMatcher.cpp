@@ -182,15 +182,32 @@ MatchResult TrackMatcher::best(const MatchTrack &wanted) const
 {
     MatchResult result { {}, 0, QStringLiteral("missing") };
     const QString t = normalizeTitle(wanted.title);
-    // Candidates: songs sharing a title word (the rarest words first keep this small).
-    QVector<QString> words = t.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    std::sort(words.begin(), words.end(), [this](const QString &a, const QString &b) {
-        return m_byWord.value(a).size() < m_byWord.value(b).size();
-    });
-    QSet<int> candidates;
-    for (int k = 0; k < words.size() && k < 3; ++k)
-        for (int i : m_byWord.value(words.at(k)))
-            candidates.insert(i);
+    // Candidates: songs sharing title words, ranked by how many they share (weighted towards rare
+    // words); only the best few get the full score. Common words ("the", "love", "song") alone never
+    // drag the whole library in. Exact title matches always make the list.
+    const QStringList words = t.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    QHash<int, double> overlap;
+    for (const QString &w : words) {
+        const auto it = m_byWord.constFind(w);
+        if (it == m_byWord.cend())
+            continue;
+        const double weight = 1.0 / std::log2(2.0 + it->size());   // rarer word, more weight
+        for (int i : *it)
+            overlap[i] += weight;
+    }
+    QVector<QPair<double, int>> ranked;
+    ranked.reserve(overlap.size());
+    for (auto it = overlap.cbegin(); it != overlap.cend(); ++it)
+        ranked.append({ m_titles.at(it.key()) == t ? 1e9 : it.value(), it.key() });
+    constexpr int kKeep = 40;
+    if (ranked.size() > kKeep) {
+        std::partial_sort(ranked.begin(), ranked.begin() + kKeep, ranked.end(),
+                          [](const auto &a, const auto &b) { return a.first > b.first; });
+        ranked.resize(kKeep);
+    }
+    QVector<int> candidates;
+    for (const auto &r : std::as_const(ranked))
+        candidates.append(r.second);
     for (int i : std::as_const(candidates)) {
         const double s = score(wanted, m_locals.at(i));
         if (s > result.score) {

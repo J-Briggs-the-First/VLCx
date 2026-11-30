@@ -3,10 +3,17 @@
 
 #include "dev/UiScript.h"
 #include "engine/VlcPlayer.h"
+#include "platform/AndroidSupport.h"
+#include "platform/SingleInstance.h"
 
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
+#if VLCX_HAVE_DBUS
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
+#endif
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -36,6 +43,65 @@ void messageHandler(QtMsgType type, const QMessageLogContext &context, const QSt
 }
 
 } // namespace
+
+// `vlcx --remote <command>`: talks to the running VLCx over D-Bus (MPRIS 2 and org.vlcx.VLCx), prints
+// the answer for "info", and exits. Exit code 1 if no VLCx is running.
+static int remoteCommand(const QString &command, const QStringList &args)
+{
+#if !VLCX_HAVE_DBUS
+    Q_UNUSED(command)
+    Q_UNUSED(args)
+    std::fprintf(stderr, "vlcx: --remote needs the desktop bus (D-Bus), which only Linux has.\n");
+    return 1;
+#else
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    const QString service = QStringLiteral("org.mpris.MediaPlayer2.vlcx");
+    const QString path = QStringLiteral("/org/mpris/MediaPlayer2");
+    QDBusInterface player(service, path, QStringLiteral("org.mpris.MediaPlayer2.Player"), bus);
+    QDBusInterface root(service, path, QStringLiteral("org.mpris.MediaPlayer2"), bus);
+    QDBusInterface vlcx(service, path, QStringLiteral("org.vlcx.VLCx"), bus);
+    if (!player.isValid()) {
+        std::fprintf(stderr, "vlcx: no VLCx is running (or its desktop controls are off in Settings → General).\n");
+        return 1;
+    }
+    static const QHash<QString, QString> playerCalls {
+        { "play", "Play" }, { "pause", "Pause" }, { "play-pause", "PlayPause" }, { "stop", "Stop" },
+        { "next", "Next" }, { "previous", "Previous" },
+    };
+    static const QHash<QString, QString> vlcxCalls {
+        { "volume-up", "VolumeUp" }, { "volume-down", "VolumeDown" }, { "mute", "ToggleMute" }, { "bookmark", "Bookmark" },
+        { "fullscreen", "ToggleFullscreen" }, { "screenshot", "Screenshot" },
+    };
+    QDBusMessage reply;
+    if (playerCalls.contains(command)) {
+        reply = player.call(playerCalls.value(command));
+    } else if (vlcxCalls.contains(command)) {
+        reply = vlcx.call(vlcxCalls.value(command));
+    } else if (command == QLatin1String("jump")) {
+        reply = vlcx.call(QStringLiteral("Jump"), args.value(0, QStringLiteral("10")).toInt());
+    } else if (command == QLatin1String("raise") || command == QLatin1String("quit")) {
+        reply = root.call(command == QLatin1String("raise") ? QStringLiteral("Raise") : QStringLiteral("Quit"));
+    } else if (command == QLatin1String("info")) {
+        const QDBusReply<QVariantMap> info = vlcx.call(QStringLiteral("Info"));
+        if (!info.isValid()) {
+            std::fprintf(stderr, "vlcx: %s\n", qPrintable(info.error().message()));
+            return 1;
+        }
+        const QVariantMap map = info.value();
+        for (auto it = map.cbegin(); it != map.cend(); ++it)
+            std::printf("%s: %s\n", qPrintable(it.key()), qPrintable(it.value().toString()));
+        return 0;
+    } else {
+        std::fprintf(stderr, "vlcx: unknown command \"%s\" (see vlcx --help)\n", qPrintable(command));
+        return 2;
+    }
+    if (reply.type() == QDBusMessage::ErrorMessage) {
+        std::fprintf(stderr, "vlcx: %s\n", qPrintable(reply.errorMessage()));
+        return 1;
+    }
+    return 0;
+#endif
+}
 
 int main(int argc, char *argv[])
 {
@@ -78,11 +144,38 @@ int main(int argc, char *argv[])
         QStringLiteral("dir"), QDir::currentPath());
     const QCommandLineOption uiFormatOption(QStringLiteral("ui-format"), QStringLiteral("Screenshot format for --ui-script: png or jpg."),
         QStringLiteral("format"), QStringLiteral("png"));
+    const QCommandLineOption remoteOption(QStringLiteral("remote"),
+        QStringLiteral("Control the running VLCx, then exit: play, pause, play-pause, stop, next, previous, volume-up, volume-down, "
+                       "mute, jump (seconds, e.g. --remote jump -- -10), bookmark, fullscreen, screenshot, raise, quit, info."),
+        QStringLiteral("command"));
+    const QCommandLineOption newInstanceOption(QStringLiteral("new-instance"),
+        QStringLiteral("Start a separate VLCx even if one is open (normally the files go to the open window)."));
     parser.addOptions({ grabOption, grabAfterOption, quitAfterOption, pausedOption, panelOption, addToLibraryOption, musicOption,
-                        uiScriptOption, uiOutOption, uiDemoOption, uiFormatOption });
+                        uiScriptOption, uiOutOption, uiDemoOption, uiFormatOption, remoteOption, newInstanceOption });
     parser.process(app);
+    if (parser.isSet(remoteOption))
+        return remoteCommand(parser.value(remoteOption), parser.positionalArguments());
+
+    // Media from the command line ("Open with", the menu, a terminal).
+    QList<QUrl> urls;
+    for (const QString &arg : parser.positionalArguments())
+        urls.append(QUrl::fromUserInput(arg, QDir::currentPath(), QUrl::AssumeLocalFile));
+    urls += AndroidSupport::launchUrls();   // Android: the file another app opened VLCx with
+
+    // One window: if VLCx is already open, it plays these and comes to the front; this process ends.
+    // Checks and screenshots always run on their own.
+    const bool devRun = parser.isSet(uiScriptOption) || parser.isSet(grabOption) || parser.isSet(quitAfterOption);
+    SingleInstance instance;
+    if (!devRun && !parser.isSet(newInstanceOption) && !instance.claim()) {
+        if (SingleInstance::handOver(urls))
+            return 0;
+        // The other one didn't answer (stuck or closing): run on our own.
+    }
 
     g_previousHandler = qInstallMessageHandler(messageHandler);
+
+    // Android: libVLC loaded through Java first, and access to music and videos asked for.
+    AndroidSupport::prepare();
 
     // Declared before the engine so it outlives every QML object (VideoSurface detaches from it).
     VlcPlayer player;
@@ -98,10 +191,9 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 1;
 
+    instance.setTargets(&player, qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()));
+
     // Open media only after QML (and its VideoSurface) exists, so video callbacks are in place.
-    QList<QUrl> urls;
-    for (const QString &arg : parser.positionalArguments())
-        urls.append(QUrl::fromUserInput(arg, QDir::currentPath(), QUrl::AssumeLocalFile));
     if (parser.isSet(pausedOption)) {
         auto connection = std::make_shared<QMetaObject::Connection>();
         *connection = QObject::connect(&player, &VlcPlayer::playingChanged, &player, [&player, connection] {

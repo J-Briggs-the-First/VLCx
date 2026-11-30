@@ -8,7 +8,7 @@
 
 #include <QColor>
 
-#include <vlc/vlc.h>
+#include "engine/LibVlc.h"
 
 #include <algorithm>
 #include <cmath>

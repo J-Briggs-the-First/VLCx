@@ -120,6 +120,7 @@ ApplicationWindow {
     }
     function closeLibrary() { libraryOpen = false }
     function toggleLibrary() { libraryOpen = !libraryOpen }
+    property bool keepLibraryOnce: false   // the next queue replacement comes from the library: stay there
     function isGroup(item) { return item.type !== "media" }   // folder, album, artist, genre
     function groupUrls(item) { return library.mediaUrlsUnder(item.location || item.path) }
     // Play one item of a list and queue the rest of the list after it, so the next episode follows.
@@ -127,8 +128,12 @@ ApplicationWindow {
         const media = items.filter(i => i.type === "media")
         const start = media.indexOf(items[index])
         if (media.length === 0) return
+        // Music plays on while you browse (the strip shows it); video takes the window.
+        const music = media[Math.max(0, start)].kind === "audio"
+        keepLibraryOnce = music && !stayInPanel
         player.playList(media.map(i => i.url), Math.max(0, start))
-        if (!stayInPanel) closeLibrary()
+        player.setQueueAlbums(media.map(i => i.album || ""))   // for "repeat album"
+        if (!stayInPanel && !music) closeLibrary()
     }
     function playFolder(path) {
         const urls = library.mediaUrlsUnder(path)
@@ -236,11 +241,19 @@ ApplicationWindow {
     }
     function setLoop(mode) {
         player.loopMode = mode
-        act(mode === "all" ? qsTr("Loop all") : mode === "one" ? qsTr("Loop one") : qsTr("Loop off"), "L")
+        act(mode === "all" ? qsTr("Repeat playlist") : mode === "album" ? qsTr("Repeat album")
+            : mode === "one" ? qsTr("Repeat song") : qsTr("Repeat off"), keyOf("loop"))
+    }
+    // Mouse wheel over the video or the top and bottom bars (Settings → Controls → Mouse wheel).
+    function wheelAction(up) {
+        if (cfg.controls_wheel === "volume")
+            changeVolume(up ? cfg.controls_volumeStep : -cfg.controls_volumeStep, qsTr("Wheel"))
+        else if (cfg.controls_wheel === "seek")
+            jump((up ? 1 : -1) * cfg.controls_jumpShort * 1000, qsTr("Wheel"))
     }
     function toggleShuffle() {
         player.shuffle = !player.shuffle
-        act(player.shuffle ? qsTr("Shuffle on") : qsTr("Shuffle off"), "R")
+        act(player.shuffle ? qsTr("Shuffle on") : qsTr("Shuffle off"), keyOf("random"))
     }
     // Screenshots: the video picture only, at its full size, as it's shown (aspect, crop, rotation),
     // never the pointer or the controls. Settings → Video → Screenshots chooses the folder.
@@ -300,7 +313,7 @@ ApplicationWindow {
         LibraryView {
             id: libraryView
             visible: win.libraryOpen
-            anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: controlBar.top }
+            anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: nowStrip.visible ? nowStrip.top : controlBar.top }
             z: 2      // above the video's click area
             library: library
             app: win
@@ -340,11 +353,11 @@ ApplicationWindow {
             onClicked: (mouse) => { if (mouse.button === Qt.RightButton) contextMenu.popup() }
             onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton && win.cfg.controls_doubleClick) win.toggleFullscreen() }
             onWheel: (w) => {
-                const up = w.angleDelta.y > 0
-                if (win.cfg.controls_wheel === "volume")
-                    win.changeVolume(up ? win.cfg.controls_volumeStep : -win.cfg.controls_volumeStep, qsTr("Wheel"))
-                else if (win.cfg.controls_wheel === "seek")
-                    win.jump((up ? 1 : -1) * win.cfg.controls_jumpShort * 1000, qsTr("Wheel"))
+                // Only over the video itself: a list (library, queue, sidebar) that has reached its end
+                // passes the wheel down to here, and that must not change the volume.
+                if (win.libraryOpen) return
+                if (win.rightPanel !== "" && w.x > width - sidebar.width) return
+                win.wheelAction(w.angleDelta.y > 0)
             }
         }
 
@@ -362,9 +375,31 @@ ApplicationWindow {
 
         // Audio (no picture): cover art, title, artist (brief §6).
         NowPlaying {
-            anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: controlBar.top }
+            id: nowPlaying
+            objectName: "nowPlaying"
+            // Down to the window's edge, behind the control bar: the flames burn there even when it hides.
+            anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: parent.bottom }
+            barHeight: controlBar.height
             visible: !win.libraryOpen && win.player.hasMedia && !video.hasFrame && win.player.errorString.length === 0
             player: win.player
+            onBackRequested: win.openLibrary("")
+            fallbackArt: win.spotifyArt
+            scene: win.scene
+            level: win.musicLevel
+            visualisations: visualisations
+            onSceneChosen: (scene) => AppSettings.set("interface_scene", scene)
+        }
+        // Music playing while you browse: what's on, without leaving the library.
+        NowPlayingStrip {
+            id: nowStrip
+            objectName: "nowPlayingStrip"
+            anchors { left: parent.left; right: parent.right; bottom: controlBar.top }
+            z: 3
+            visible: win.libraryOpen && win.isAudio
+            player: win.player
+            library: library
+            onExpandRequested: win.closeLibrary()
+            fallbackArt: win.spotifyArt
         }
 
         // ---- Chrome -----------------------------------------------------------------------------
@@ -387,11 +422,14 @@ ApplicationWindow {
             onMinimizeClicked: win.showMinimized()
             onMaximizeClicked: win.toggleMaximized()
             onCloseClicked: win.close()
+            onWheelTurned: (up) => win.wheelAction(up)
         }
 
         ControlBar {
             id: controlBar
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            z: 5          // above the now-playing scene and strip
+            seeThrough: win.flamesShown   // the flames show through it
             player: win.player
             opacity: win.chromeVisible ? 1 : 0
             visible: opacity > 0
@@ -403,6 +441,9 @@ ApplicationWindow {
             queueActive: win.rightPanel === "queue"
             onQueueRequested: win.togglePanel("queue")
             seekPreview: seekPreview
+            onLoopRequested: (mode) => win.setLoop(mode)
+            onWheelTurned: (up) => win.wheelAction(up)
+            onShuffleRequested: win.toggleShuffle()
             bookmarks: win.bookmarks
             waveform: waveform
             showWave: win.waveOnBar
@@ -410,7 +451,7 @@ ApplicationWindow {
 
         ResumePrompt {
             id: resumePrompt
-            anchors { left: parent.left; bottom: controlBar.top; leftMargin: 12; bottomMargin: 10 }
+            anchors { left: parent.left; bottom: nowStrip.visible ? nowStrip.top : controlBar.top; leftMargin: 12; bottomMargin: 10 }
             z: 5
             onResume: win.player.jump(position - win.player.time)
         }
@@ -460,6 +501,9 @@ ApplicationWindow {
     // Spotify import (phase 8): read-only, off until you connect.
     SpotifyAccount { id: spotifyAccount; library: library }
     readonly property alias spotify: spotifyAccount
+    // A song without its own cover: Spotify's album picture when a Spotify track matched it.
+    readonly property string spotifyArt: isAudio && library.musicRevision >= 0
+        ? spotifyAccount.imageSource(library.spotifyArtFor(AppUtils.localPath(player.currentUrl))) : ""
     SpotifyDialog { id: spotifyDialog; app: win }
     function openSpotify() { spotifyDialog.open() }
     // "Choose the file…" for a Spotify track that wasn't found: link it to a file you have.
@@ -474,11 +518,64 @@ ApplicationWindow {
             win.act(qsTr("Linked: %1").arg(AppUtils.fileName(selectedFile)), "")
         }
     }
+    // Playlist tiles (Music → Playlists): rename and cover.
+    RenameDialog {
+        id: renameDialog
+        property var target: ({})
+        onRenamed: (name) => {
+            if (target.kind === "spotify") library.renameSpotifyPlaylist(target.id, name)
+            else library.renamePlaylist(target.id, name)
+        }
+    }
+    function renamePlaylistTile(target) {
+        renameDialog.target = target
+        renameDialog.name = target.name
+        renameDialog.allowEmpty = target.kind === "spotify"
+        renameDialog.hint = target.kind === "spotify" ? qsTr("Your name stays when you sync. Leave it empty to use Spotify's name (“%1”).").arg(target.spotifyName || "") : ""
+        renameDialog.open()
+    }
+    CoverDialog { id: coverDialog; app: win }
+    FileDialog {
+        id: coverFileDialog
+        property var target: ({})
+        title: qsTr("Choose a cover picture")
+        nameFilters: [qsTr("Pictures (*.jpg *.jpeg *.png *.webp *.bmp *.gif)")]
+        onAccepted: {
+            const path = AppUtils.localPath(selectedFile)
+            if (target.kind === "spotify") library.setSpotifyPlaylistCover(target.id, path)
+            else library.setPlaylistCover(target.id, path)
+        }
+    }
+    function choosePlaylistCover(target) { coverDialog.target = target; coverDialog.open() }
+    function pickCoverFile(target) { coverFileDialog.target = target; coverFileDialog.open() }
     function linkSpotifyFile(playlistId, pos, title) {
         linkFileDialog.playlistId = playlistId
         linkFileDialog.pos = pos
         linkFileDialog.title = qsTr("Choose the file for “%1”").arg(title)
         linkFileDialog.open()
+    }
+    // On the desktop bus (MPRIS 2 + org.vlcx.VLCx): media keys, the desktop's media panel, playerctl,
+    // `vlcx --remote`. Settings → General → Desktop.
+    Mpris {
+        id: mpris
+        player: win.player
+        enabled: win.cfg.general_mpris !== false
+        exclusive: win.cfg.general_onePlayer !== false
+        onPausedForOtherPlayer: (name) => win.act(qsTr("Paused: %1 started playing").arg(name.charAt(0).toUpperCase() + name.slice(1)), "")
+        fullscreen: win.fullscreen
+        artUrl: win.spotifyArt
+        onRaiseRequested: { win.show(); win.raise(); win.requestActivate() }
+        onQuitRequested: Qt.quit()
+        onFullscreenRequested: (on) => { if (on !== win.fullscreen) win.toggleFullscreen() }
+        onCommandRequested: (command) => {
+            switch (command) {
+            case "volume-up": win.changeVolume(win.cfg.controls_volumeStep, qsTr("Desktop")); break
+            case "volume-down": win.changeVolume(-win.cfg.controls_volumeStep, qsTr("Desktop")); break
+            case "mute": win.player.muted = !win.player.muted; break
+            case "bookmark": win.addBookmark(); break
+            case "screenshot": win.takeSnapshot(); break
+            }
+        }
     }
     // Seek-bar pictures and the sound waveform (phase 6), both made in the background and cached.
     SeekPreview {
@@ -490,7 +587,29 @@ ApplicationWindow {
     Waveform {
         id: waveform
         source: win.player.currentUrl
-        enabled: win.waveOnBar || sidebar.timelineShown
+        enabled: win.waveOnBar || sidebar.timelineShown || (win.isAudio && win.scene !== "none")
+    }
+    // Visualisations: Aurora, Flames, and any from the visualisations folder (docs/visualisations.md).
+    Visualisations { id: visualisations }
+    readonly property string scene: cfg.interface_scene || "aurora"
+    readonly property bool flamesShown: nowPlaying.visible && scene === "flames"
+    // The music's loudness right now, for the aurora: the waveform at the playing position, read ~20
+    // times a second (the position is estimated between libVLC's time reports, so it keeps up with the beat).
+    property real musicLevel: 0
+    property real lastTimeMs: 0
+    property real lastTimeAt: 0
+    Connections { target: win.player; function onTimeChanged() { win.lastTimeMs = win.player.time; win.lastTimeAt = Date.now() } }
+    Timer {
+        interval: 50
+        repeat: true
+        running: win.isAudio && win.player.playing && win.scene !== "none" && nowPlaying.visible
+        onTriggered: {
+            const t = win.lastTimeMs + (Date.now() - win.lastTimeAt) * win.player.rate
+            if (waveform.ready)
+                win.musicLevel = waveform.range(t - 40, t + 60, 1)[0]
+            else   // not analysed yet: breathe gently
+                win.musicLevel = 0.3 + 0.12 * Math.sin(Date.now() / 900)
+        }
     }
     readonly property alias waveformData: waveform   // the subtitle timeline draws it too
     NetworkBrowser { id: networkBrowser }
@@ -636,7 +755,11 @@ ApplicationWindow {
         }
         // Opening something (file dialog, drop, network, command line…) shows the player; an episode
         // advancing while you browse the library does not.
-        function onQueueReplaced() { win.closeLibrary() }
+        // Music started from the library itself stays in the library (the now-playing strip shows it).
+        function onQueueReplaced() {
+            if (win.keepLibraryOnce) win.keepLibraryOnce = false
+            else win.closeLibrary()
+        }
     }
 
     // ---- Menus (brief §3) ------------------------------------------------------------------------
@@ -680,12 +803,13 @@ ApplicationWindow {
     Shortcut { sequence: win.hk.prev; onActivated: { win.player.previous(); win.act(qsTr("Previous"), win.keyOf("prev")) } }
     Shortcut { sequence: win.hk.fullscreen; onActivated: win.toggleFullscreen() }
     // Esc steps back one layer: track popup → library → right panel → fullscreen. (Fixed, not remappable.)
-    Shortcut { sequence: "Esc"; enabled: win.fullscreen || win.rightPanel !== "" || win.libraryOpen || controlBar.popupOpen
+    Shortcut { sequence: "Esc"; enabled: win.fullscreen || win.rightPanel !== "" || win.libraryOpen || controlBar.popupOpen || win.isAudio
                onActivated: {
                    if (controlBar.popupOpen) controlBar.closePopups()
-                   else if (win.libraryOpen && win.player.hasMedia) win.closeLibrary()
+                   else if (win.libraryOpen && win.player.hasMedia && !win.isAudio) win.closeLibrary()   // back to the video
                    else if (win.rightPanel !== "") win.rightPanel = ""
                    else if (win.fullscreen) win.showNormal()
+                   else if (!win.libraryOpen && win.isAudio) win.openLibrary("")                     // music: back to the library
                } }
     Shortcut { sequence: win.hk.library; onActivated: win.toggleLibrary() }
     Shortcut { sequence: win.hk.sidebar; onActivated: win.toggleSidebar() }

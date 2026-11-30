@@ -4,10 +4,47 @@ VLCx installs as an ordinary desktop app. It gets an entry in your applications 
 
 | Platform | How | Status |
 |---|---|---|
-| **Ubuntu 24.04+, Debian 13+** | [Install from source](#1-install-on-ubuntu-or-debian) with `tools/install.sh` | ✅ tested |
+| **Ubuntu 24.04+** | [Build a `.deb` package and install it with apt](#install-the-deb-recommended) | ✅ tested (built, dependencies checked, installed in a dry run) |
+| **Ubuntu 24.04+, Debian 13+** | [Install from source for your user](#1-install-on-ubuntu-or-debian) with `tools/install.sh` | ✅ tested |
 | Fedora, Arch, openSUSE | [Same steps, other package names](#other-linux-distributions) | ⚠️ untested |
 | Any recent Linux, no install | [Portable AppImage](#portable-appimage) you build once | ⚠️ recipe ready, not built here yet |
-| Flatpak, Windows, macOS, Android, web | Not yet; see the [roadmap](docs/roadmap.md) | 🗓️ planned |
+| **Windows 10/11** | [Build with Visual Studio](INSTALL_WINDOWS.md): `tools/package-windows.ps1` | ⚠️ recipe ready, not built on Windows yet |
+| **Android 8+** | [Build an .apk with Qt for Android](INSTALL_ANDROID.md) | ⚠️ first port, not built or run on a device yet |
+| Flatpak, macOS, web | Not yet; see the [roadmap](docs/roadmap.md) | 🗓️ planned |
+
+---
+
+## Install the .deb (recommended)
+
+This builds VLCx into an ordinary Ubuntu package. apt then installs it **for everyone on the computer**, pulls in the VLC engine and Qt packages it needs, and can remove it cleanly. It appears in your applications menu as **VLCx**, with the cone icon.
+
+**1. Install the build packages** (once): the `apt-get` line in [step 1 below](#step-1-install-the-packages-it-builds-against-and-runs-with), plus `dpkg-dev`:
+
+```bash
+sudo apt-get install -y dpkg-dev
+```
+
+**2. Get the code** ([step 2 below](#step-2-get-the-code)), then build the package:
+
+```bash
+tools/package-deb.sh
+```
+
+It builds a release version in `build-deb/` and writes `dist/vlcx_<version>_amd64.deb`.
+
+**3. Install it:**
+
+```bash
+sudo apt install ./dist/vlcx_*_amd64.deb
+```
+
+(The `./` matters: it tells apt this is a file, not a package name.)
+
+- **Update:** `git pull`, run `tools/package-deb.sh` again, and install the new `.deb` the same way.
+- **Remove:** `sudo apt remove vlcx`. Your settings and library stay in your home folder.
+- **Already installed with `tools/install.sh`?** Remove that copy first with `tools/install.sh --uninstall`, so the menu doesn't show VLCx twice.
+- **Which Ubuntu:** build on the release you'll install on. A package built on 24.04 works on 24.04 and later.
+- The package **depends** on `vlc-plugin-base`, `vlc-plugin-video-output`, the Qt 6 QML modules and `libqt6sql6-sqlite`. It **recommends** `vlc-plugin-samba` and `vlc-plugin-access-extra` (Windows shares and more network sources); apt installs those too unless you turn recommends off.
 
 ---
 
@@ -46,6 +83,7 @@ This checks the packages (and prints the `apt-get` line for any that are missing
 - **Menu:** search for "VLCx". The entry also has *Open the library* in its right-click menu.
 - **Terminal:** `vlcx`, or `vlcx film.mkv` to play a file (several files form a queue; links work too: `vlcx https://…/stream.m3u8`).
 - **File manager:** right-click a video or song → *Open with* → VLCx.
+- **Already open?** Opening VLCx again, or opening a file with it, goes to the window that's already open (`vlcx --new-instance` starts a second one).
 
 To make VLCx the default player for common formats:
 
@@ -157,6 +195,24 @@ The steps are the same (`tools/install.sh` skips its package check outside Debia
 VLCx needs **Qt 6.4 or newer** and **libVLC 3.0**. libVLC 4 isn't supported yet ([roadmap](docs/roadmap.md), phase 9).
 
 ---
+
+## Control VLCx from the desktop or a terminal
+
+While VLCx runs, it appears in your desktop's media controls (GNOME's top bar, KDE's media widget, the lock screen), and media keys and headset buttons work. Under the hood this is the standard MPRIS 2 interface on D-Bus. It can be turned off in Settings → General → Desktop.
+
+From a terminal:
+
+```bash
+vlcx --remote play-pause
+```
+
+The commands are `play`, `pause`, `play-pause`, `stop`, `next`, `previous`, `volume-up`, `volume-down`, `mute`, `jump <seconds>`, `bookmark`, `fullscreen`, `screenshot`, `raise`, `quit` and `info`. `info` prints the title, artist, album, position, volume and queue.
+
+`playerctl` works too (`playerctl -p vlcx play-pause`), as does any MPRIS tool. The raw interface is `org.mpris.MediaPlayer2.vlcx` at `/org/mpris/MediaPlayer2`, plus `org.vlcx.VLCx` for VLCx's own commands:
+
+```bash
+busctl --user call org.mpris.MediaPlayer2.vlcx /org/mpris/MediaPlayer2 org.vlcx.VLCx Info
+```
 
 ## Troubleshooting
 

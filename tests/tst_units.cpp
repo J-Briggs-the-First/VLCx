@@ -9,13 +9,23 @@
 #include "models/SubtitleCues.h"
 #include "music/SpotifyAccount.h"
 #include "music/TrackMatcher.h"
+#include "visual/Aurora.h"
+#include "visual/BlueFlames.h"
+#include "visual/Visualisations.h"
 #include "presets/PresetStore.h"
 #include "settings/AppSettings.h"
 #include "settings/Hotkeys.h"
+#include "platform/AndroidSupport.h"
+#include "platform/SingleInstance.h"
 
+#include <QElapsedTimer>
+#include <QThread>
+#include <QPainter>
 #include <QTemporaryDir>
+#include <QJsonDocument>
 #include <QtEndian>
 
+#include <QSettings>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -257,13 +267,59 @@ private slots:
         QCOMPARE(reloaded.value("interface_osd").toBool(), true);
     }
 
+    // 0.12 had "interface_aurora" (bool); 0.13 has the "interface_scene" choice. Off carries over as "none".
+    void settingsSceneFromOldAurora()
+    {
+        QTemporaryDir dir;
+        const QString ini = dir.filePath("s.ini");
+        {
+            QSettings old(ini, QSettings::IniFormat);
+            old.setValue("settings/interface_aurora", false);
+        }
+        AppSettings s;
+        s.setStorage(ini);
+        QCOMPARE(s.value("interface_scene").toString(), QStringLiteral("none"));
+        QVERIFY(s.set("interface_scene", "flames"));   // a choice made since wins over the old switch
+        AppSettings reloaded;
+        reloaded.setStorage(ini);
+        QCOMPARE(reloaded.value("interface_scene").toString(), QStringLiteral("flames"));
+
+        AppSettings fresh;
+        fresh.setStorage(dir.filePath("fresh.ini"));
+        QCOMPARE(fresh.value("interface_scene").toString(), QStringLiteral("aurora"));
+
+        // 0.13/0.14: the blue fire on the bar becomes the Flames visualisation, once; Another world becomes Aurora.
+        const QString fire = dir.filePath("fire.ini");
+        {
+            QSettings old(fire, QSettings::IniFormat);
+            old.setValue("settings/interface_scene", "aurora");
+            old.setValue("settings/interface_blueFire", true);
+        }
+        AppSettings f1;
+        f1.setStorage(fire);
+        QCOMPARE(f1.value("interface_scene").toString(), QStringLiteral("flames"));
+        QVERIFY(f1.set("interface_scene", "aurora"));
+        AppSettings f2;
+        f2.setStorage(fire);
+        QCOMPARE(f2.value("interface_scene").toString(), QStringLiteral("aurora"));   // not forced back to flames
+        QVERIFY(!QSettings(fire, QSettings::IniFormat).contains("settings/interface_blueFire"));
+        const QString world = dir.filePath("world.ini");
+        {
+            QSettings old(world, QSettings::IniFormat);
+            old.setValue("settings/interface_scene", "world");
+        }
+        AppSettings w;
+        w.setStorage(world);
+        QCOMPARE(w.value("interface_scene").toString(), QStringLiteral("aurora"));
+    }
+
     void settingsEngineMapping()
     {
         QTemporaryDir dir;
         AppSettings s;
         s.setStorage(dir.filePath("s.ini"));
         QVERIFY(s.engineArguments().isEmpty());               // VLC's defaults need no options
-        QVERIFY(s.mediaOptions().isEmpty());
+        QCOMPARE(s.mediaOptions(), QStringList { ":file-caching=300" });   // local songs start at once
         QSignalSpy engine(&s, &AppSettings::engineArgumentsChanged);
         s.set("audio_normalize", true);
         QVERIFY(s.engineArguments().contains("--audio-filter=normvol"));
@@ -275,7 +331,7 @@ private slots:
         s.set("performance_dropLate", false);
         QVERIFY(s.engineArguments().contains("--no-drop-late-frames"));
         s.set("network_caching", 3000);
-        QCOMPARE(s.mediaOptions(), QStringList { ":network-caching=3000" });
+        QCOMPARE(s.mediaOptions(), (QStringList { ":network-caching=3000", ":file-caching=300" }));
         s.set("interface_osd", false);                        // not an engine option
         QCOMPARE(engine.count(), 4);
     }
@@ -495,6 +551,207 @@ private slots:
         QCOMPARE(SpotifyAccount::youTubeMusicSearchUrl("Queen", "Don't Stop Me Now").toString(QUrl::FullyDecoded),
                  QStringLiteral("https://music.youtube.com/search?q=Queen Don't Stop Me Now"));
         QCOMPARE(SpotifyAccount::storeSearchUrls("A", "B").size(), 4);
+
+        // Playlist entries in every shape Spotify has used: since February 2026 the song is under "item"
+        // and "track" is a leftover boolean; before, the song was under "track".
+        auto doc = [](const char *json) { return QJsonDocument::fromJson(json).object(); };
+        const char *songJson = R"({"type":"track","id":"x1","name":"Song","duration_ms":61000,"artists":[{"name":"A"},{"name":"B"}],
+                                   "album":{"name":"Al","images":[{"url":"big"},{"url":"mid"},{"url":"small"}]},"external_ids":{"isrc":"ISRC1"}})";
+        const QVariantMap now = SpotifyAccount::trackFromItem(doc(QByteArray(R"({"track":true,"item":)") + songJson + "}"));
+        QCOMPARE(now.value("id").toString(), QStringLiteral("x1"));
+        QCOMPARE(now.value("artist").toString(), QStringLiteral("A, B"));
+        QCOMPARE(now.value("durationMs").toLongLong(), 61000);
+        QCOMPARE(now.value("isrc").toString(), QStringLiteral("ISRC1"));
+        QCOMPARE(now.value("image").toString(), QStringLiteral("mid"));
+        QCOMPARE(SpotifyAccount::trackFromItem(doc(QByteArray(R"({"track":)") + songJson + "}")).value("title").toString(), QStringLiteral("Song"));
+        QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":true,"item":{"type":"episode","id":"e"}})")).isEmpty());
+        QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":null,"item":null})")).isEmpty());
+        QVERIFY(SpotifyAccount::trackFromItem(doc(R"({"track":true})")).isEmpty());
+    }
+
+    void auroraFrames()
+    {
+        Aurora aurora;
+        const QImage quiet = aurora.render(240, 110, 3.0, 0.0, 0.0);
+        const QImage loud = aurora.render(240, 110, 3.0, 1.0, 0.8);
+        auto energy = [](const QImage &img) {
+            double sum = 0;
+            for (int y = 0; y < img.height(); ++y)
+                for (int x = 0; x < img.width(); ++x)
+                    sum += qAlpha(img.pixel(x, y));
+            return sum;
+        };
+        QVERIFY(energy(quiet) > 0);                          // a calm aurora even in silence
+        QVERIFY(energy(loud) > energy(quiet) * 1.5);         // louder music, brighter sky
+        QCOMPARE(aurora.render(240, 110, 3.0, 0.4, 0), aurora.render(240, 110, 3.0, 0.4, 0));   // deterministic
+        QVERIFY(aurora.render(240, 110, 3.0, 0.4, 0) != aurora.render(240, 110, 3.5, 0.4, 0));   // it moves
+        // Mostly green, as a real aurora: green outweighs red over the picture.
+        double red = 0, green = 0;
+        for (int y = 0; y < loud.height(); ++y)
+            for (int x = 0; x < loud.width(); ++x) { red += qRed(loud.pixel(x, y)); green += qGreen(loud.pixel(x, y)); }
+        QVERIFY(green > red * 1.8);
+        // Look at it: VLCX_AURORA_PNG=/path/prefix writes a strip of frames, scaled like on screen.
+        if (qEnvironmentVariableIsSet("VLCX_AURORA_PNG")) {
+            const QString prefix = qEnvironmentVariable("VLCX_AURORA_PNG");
+            QImage sheet(1280, 4 * 520, QImage::Format_RGB32);
+            sheet.fill(QColor("#0E0E0E"));
+            QPainter p(&sheet);
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            const double levels[] = { 0.0, 0.35, 0.7, 1.0 };
+            for (int i = 0; i < 4; ++i)
+                p.drawImage(QRect(0, i * 520, 1280, 500), aurora.render(320, 200, 2.0 + i * 1.7, levels[i], i == 3 ? 0.9 : 0.0, 0.5, i == 3 ? 0.4 : 99));
+            p.end();
+            sheet.save(prefix + "-levels.png");
+        }
+    }
+
+    void flamesFrames()
+    {
+        BlueFlames flames;
+        const int W = 320, H = 176;
+        // Alpha in the bottom fifth (flames), the band above the flames (smoke), and the tallest flame.
+        auto stats = [&](const QImage &img, double &low, double &smoke, double &blue, double &red, int &top) {
+            low = smoke = blue = red = 0;
+            top = img.height();
+            for (int y = 0; y < img.height(); ++y)
+                for (int x = 0; x < img.width(); ++x) {
+                    const QRgb p = img.pixel(x, y);
+                    if (y > H * 0.8) low += qAlpha(p);
+                    if (y > H * 0.25 && y < H * 0.5) smoke += qAlpha(p);
+                    blue += qBlue(p); red += qRed(p);
+                    if (qAlpha(p) > 200) top = std::min(top, y);
+                }
+        };
+        QElapsedTimer timer;
+        timer.start();
+        const QImage calm = flames.render(W, H, 2.0, 0.05, 0);
+        const qint64 ms = timer.elapsed();
+        const QImage loud = flames.render(W, H, 2.0, 1.0, 0.8);
+        qInfo("flames: %lld ms a frame at %dx%d", ms, W, H);
+        QVERIFY(ms < 60);                       // fine at 30 fps on modest hardware
+        double l1, s1, b1, r1, l2, s2, b2, r2;
+        int top1, top2;
+        stats(calm, l1, s1, b1, r1, top1);
+        stats(loud, l2, s2, b2, r2, top2);
+        QVERIFY(l1 > 0);
+        QVERIFY(s1 > 0);                        // smoke above the flames, even when quiet
+        QVERIFY(s2 > s1 * 1.2);                 // louder: thicker smoke…
+        QVERIFY(top2 < top1);                   // …and taller flames
+        QVERIFY(b2 > r2 * 1.5);                 // blue, not orange
+        QVERIFY(qAlpha(calm.pixel(W / 2, 2)) < 40);   // the smoke thins out before the top
+        QVERIFY(flames.render(W, H, 2.0, 0.5, 0) != flames.render(W, H, 2.2, 0.5, 0));   // it moves
+        // Sparks show as bright points.
+        const QVector<BlueFlames::Spark> sparks { { 0.5f, 0.7f, 0, 0.3f, 2.0f, 0.1f } };
+        const QImage withSpark = flames.render(W, H, 2.0, 0.5, 0, sparks);
+        const QImage without = flames.render(W, H, 2.0, 0.5, 0);
+        const QPoint at(W / 2, int(0.3 * H));
+        QVERIFY(qBlue(withSpark.pixel(at)) > qBlue(without.pixel(at)) + 60);
+        if (qEnvironmentVariableIsSet("VLCX_AURORA_PNG")) {
+            QImage sheet(1280, 2 * 704, QImage::Format_RGB32);
+            sheet.fill(QColor("#0E0E0E"));
+            QPainter p(&sheet);
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            p.drawImage(QRect(0, 0, 1280, 700), calm);
+            p.drawImage(QRect(0, 704, 1280, 700), loud);
+            p.end();
+            sheet.save(qEnvironmentVariable("VLCX_AURORA_PNG") + "-flames.png");
+        }
+    }
+
+    void visualisationsFolder()
+    {
+        QTemporaryDir user, shared;
+        auto write = [](const QString &path, const QByteArray &text) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        write(user.filePath("starfield.qml"), "import QtQuick\nItem { property real level }\n");
+        write(user.filePath("starfield.json"), R"({"name": "Star field", "description": "Stars"})");
+        write(user.filePath("Rain/main.qml"), "import QtQuick\nItem {}\n");
+        write(user.filePath("notes.txt"), "not a visualisation");
+        write(user.filePath("Empty/readme.txt"), "no main.qml");
+        write(shared.filePath("starfield.qml"), "import QtQuick\nItem {}\n");   // the user's copy wins
+        write(shared.filePath("waves_and_more.qml"), "import QtQuick\nItem {}\n");
+
+        Visualisations v;
+        v.setFolders({ user.path(), shared.path() });
+        QStringList ids, names;
+        for (const QVariant &e : v.list()) {
+            ids << e.toMap().value("id").toString();
+            names << e.toMap().value("name").toString();
+        }
+        QCOMPARE(ids, (QStringList { "aurora", "flames", "ext:Rain", "ext:starfield", "ext:waves_and_more" }));
+        QCOMPARE(names.at(3), QStringLiteral("Star field"));
+        QCOMPARE(names.at(4), QStringLiteral("Waves and more"));
+        QCOMPARE(QUrl(v.find("ext:starfield").value("source").toString()).toLocalFile(), user.filePath("starfield.qml"));
+        QCOMPARE(QUrl(v.find("ext:Rain").value("source").toString()).toLocalFile(), user.filePath("Rain/main.qml"));
+        QVERIFY(v.find("ext:missing").isEmpty());
+
+        // Reload picks up a new one and bumps the revision.
+        QSignalSpy changed(&v, &Visualisations::listChanged);
+        write(user.filePath("Pulse.qml"), "import QtQuick\nItem {}\n");
+        const int before = v.revision();
+        v.reload();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(v.revision(), before + 1);
+        QVERIFY(!v.find("ext:Pulse").isEmpty());
+
+        // Its id can be saved as the setting; anything else that isn't a choice can't.
+        QTemporaryDir dir;
+        AppSettings s;
+        s.setStorage(dir.filePath("s.ini"));
+        QVERIFY(s.set("interface_scene", "ext:Pulse"));
+        QCOMPARE(s.value("interface_scene").toString(), QStringLiteral("ext:Pulse"));
+        QVERIFY(!s.set("interface_scene", "ext:../evil"));
+        QVERIFY(!s.set("interface_scene", "world"));
+        QVERIFY(s.set("interface_scene", "flames"));
+    }
+
+    // One window over a local socket (Windows; Linux built without D-Bus). The D-Bus way is in tst_mpris.
+    void oneWindowLocalSocket()
+    {
+#if VLCX_HAVE_DBUS
+        QSKIP("this build hands over through D-Bus (tst_mpris::oneWindow)");
+#else
+        SingleInstance::setSocketName(QStringLiteral("vlcx-test-%1").arg(QCoreApplication::applicationPid()));
+        VlcPlayer player;
+        const QUrl song = QUrl::fromLocalFile(QDir::temp().filePath("vlcx-handover-test.mp3"));
+        {
+            SingleInstance first;
+            QVERIFY(first.claim());
+            first.setTargets(&player, nullptr);
+            SingleInstance second;
+            QVERIFY(!second.claim());                   // the first one answers
+            // A second VLCx hands its file over (from another thread: the first answers on this one's events).
+            bool handed = false;
+            std::unique_ptr<QThread> other(QThread::create([&] { handed = SingleInstance::handOver({ song }); }));
+            other->start();
+            QTRY_VERIFY_WITH_TIMEOUT(other->isFinished(), 8000);
+            QVERIFY(handed);
+            QTRY_COMPARE_WITH_TIMEOUT(player.queueCount(), 1, 3000);
+            QCOMPARE(player.queueItems().constFirst().toMap().value("url").toUrl(), song);
+            player.stop();
+        }
+        QVERIFY(!SingleInstance::handOver({ song }));    // nobody answers once it's gone…
+        SingleInstance again;
+        QVERIFY(again.claim());                         // …and the next VLCx takes over
+#endif
+    }
+
+    void androidFolderPaths()
+    {
+        const auto tree = [](const char *id) {
+            return QUrl(QStringLiteral("content://com.android.externalstorage.documents/tree/") + QString::fromUtf8(QUrl::toPercentEncoding(id)));
+        };
+        QCOMPARE(AndroidSupport::folderPath(tree("primary:Music")), QStringLiteral("/storage/emulated/0/Music"));
+        QCOMPARE(AndroidSupport::folderPath(tree("primary:Music/Road trip")), QStringLiteral("/storage/emulated/0/Music/Road trip"));
+        QCOMPARE(AndroidSupport::folderPath(tree("primary:")), QStringLiteral("/storage/emulated/0"));
+        QCOMPARE(AndroidSupport::folderPath(tree("1A2B-3C4D:Films")), QStringLiteral("/storage/1A2B-3C4D/Films"));   // SD card
+        QCOMPARE(AndroidSupport::folderPath(QUrl::fromLocalFile("/home/me/Music")), QStringLiteral("/home/me/Music"));
+        QCOMPARE(AndroidSupport::folderPath(QUrl("content://media/external/audio/1")), QStringLiteral("content://media/external/audio/1"));
+        QCOMPARE(AndroidSupport::mrl(QUrl::fromLocalFile("/tmp/a b.mp3")), QByteArray("file:///tmp/a%20b.mp3"));   // unchanged off Android
     }
 
     void mediaFiles()

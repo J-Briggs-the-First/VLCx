@@ -21,6 +21,7 @@ UiScript::UiScript(QQuickWindow *window, const QString &scriptPath, const QStrin
     , m_outDir(outDir)
     , m_demoDir(demoDir)
     , m_format(format == QLatin1String("jpg") ? QStringLiteral("jpg") : QStringLiteral("png"))
+    , m_timing(qEnvironmentVariableIntValue("VLCX_UI_TIMING") == 1)
 {
     QFile f(scriptPath);
     if (f.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -47,13 +48,31 @@ void UiScript::step()
             continue;
         // Each command gets a short pause after it, so animations and libVLC events settle.
         int delay = 350;
-        if (line.startsWith(QLatin1String("wait ")))
+        if (line.startsWith(QLatin1String("wait "))) {
             delay = line.mid(5).toInt();
-        else if (!run(line))
-            ++m_failures;
+        } else {
+            if (m_timing && !m_ticker.isActive()) {
+                m_ticker.setInterval(20);
+                connect(&m_ticker, &QTimer::timeout, this, [this] {
+                    m_maxStall = std::max(m_maxStall, m_lastTick.restart() - 20);
+                });
+                m_lastTick.start();
+                m_ticker.start();
+            }
+            QElapsedTimer own;
+            own.start();
+            const qint64 stall = m_maxStall;
+            m_maxStall = 0;
+            if (!run(line))
+                ++m_failures;
+            if (m_timing)
+                std::printf("ui-script: %lld ms, stall %lld ms before: %s\n", own.elapsed(), stall, qPrintable(line.left(90)));
+        }
         QTimer::singleShot(delay, this, &UiScript::step);
         return;
     }
+    if (m_timing)
+        std::printf("ui-script: stall %lld ms at the end\n", m_maxStall);
     std::printf("ui-script: done, %d check(s), %d failure(s)\n", m_checks, m_failures);
     std::fflush(stdout);
     emit finished(m_failures);

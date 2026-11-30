@@ -42,6 +42,16 @@ QUrl AppUtils::mediaUrlFromText(const QString &text)
 QVariantList AppUtils::captureDevices() const
 {
     QVariantList out;
+#if defined(Q_OS_WIN)
+    // DirectShow: VLC opens the default camera (and its microphone) itself.
+    out.append(QVariantMap { { QStringLiteral("mrl"), QStringLiteral("dshow://") },
+                             { QStringLiteral("name"), tr("Default camera (DirectShow)") },
+                             { QStringLiteral("soundOption"), QString() } });
+    return out;
+#elif defined(Q_OS_ANDROID)
+    return out;   // no capture devices through libVLC on Android
+#endif
+    // Linux: Video4Linux devices; sound from the default PulseAudio/PipeWire input.
     const QDir dir(QStringLiteral("/sys/class/video4linux"));
     QStringList entries = dir.entryList({ QStringLiteral("video*") }, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
     for (const QString &entry : entries) {
@@ -50,7 +60,8 @@ QVariantList AppUtils::captureDevices() const
         if (nameFile.open(QIODevice::ReadOnly))
             name = QString::fromUtf8(nameFile.readAll()).trimmed();
         out.append(QVariantMap { { QStringLiteral("mrl"), QStringLiteral("v4l2:///dev/") + entry },
-                                 { QStringLiteral("name"), QStringLiteral("%1 (/dev/%2)").arg(name, entry) } });
+                                 { QStringLiteral("name"), QStringLiteral("%1 (/dev/%2)").arg(name, entry) },
+                                 { QStringLiteral("soundOption"), QStringLiteral(":input-slave=pulse://") } });
     }
     return out;
 }

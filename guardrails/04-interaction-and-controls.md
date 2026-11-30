@@ -27,6 +27,20 @@ The top bar **is** the window's title bar (`Player.png`): cone, ⋯, library, **
 - Like the bottom bar, it hides during playback and returns when the pointer comes near (brief §2), including in fullscreen, where the window buttons give way to the exit-fullscreen button.
 - **Settings → Interface → Window → "Use VLCx's title bar"** (on by default) switches back to the desktop's own title bar for anyone who prefers it, or for desktops without move and resize support.
 
+## Music (phase 8)
+
+- **Music never takes the window away.** Playing a song from the library (a list, an album, a playlist) keeps you where you are. A slim now-playing line above the bar (40 px, in line with the bar) shows a small cover (24 px), then the title, artist and album on one line, with ♥. The strip, or ⤢, opens the full now-playing screen, and **Esc or "‹ Back to library"** goes back. Video still takes the window.
+- **Shuffle and repeat** sit beside the play controls when music plays. Shuffle is a real shuffle: every item once before any repeats, and Previous walks back through what played. Repeat cycles off → playlist → album → song.
+- **The mouse wheel** changes the volume only over the video and the top and bottom bars. Over the library, lists and side panels it scrolls, even when the list is at its end.
+- **Visualisation** (Settings → Interface → *Visualisation*, or the "✦ Aurora ▾" menu at the top right of the now-playing screen): *Aurora* (default), *Flames*, any from the visualisations folder, or *None, just the cover*.
+  - A visual choice is always a menu with the current one ticked, never a button that cycles.
+  - Scenes follow the music's loudness and beats, and run only while visible and playing.
+  - With a scene, the song is a **small card at the lower left, just above the play bar**: cover about 96 px (72–112), then title, artist · album, genre · year, on a soft dark plate so it reads over any scene. With none, the cover stays large in the middle.
+  - **Flames burn from the window's bottom edge, behind the control bar**, which turns see-through over them; they keep burning when the bar hides. Never on video.
+  - New visualisations go in the **visualisations folder** as QML (docs/visualisations.md), not into the C++ unless they need it; *Reload visualisations* must pick up changes without a restart.
+- **One song at a time.** VLCx never plays over another player: with *One player at a time* (on by default) it pauses other MPRIS players when it plays and pauses when one starts; handing a song to Spotify or YouTube Music pauses VLCx first. Opening VLCx again goes to the open window.
+- **Playlist covers:** pointing at a playlist's cover (page header or tile) dims it and shows a round ✎ **Change cover** button in its middle (`CoverEditOverlay`), which opens the cover dialog. Keyboard focus shows it too. A Spotify playlist has **two independent covers**: VLCx's (yours, local) and Spotify's (refreshed on sync, read-only here). Syncing never replaces yours; *Use Spotify's cover* removes yours.
+
 ## Show and hide
 
 - **The pointer hides with the controls** (over the video, whenever the bars have hidden during playback) and comes back on the next mouse move.
@@ -68,7 +82,7 @@ VLC 3's default bindings must work unchanged. Check them against VLC with `vlc -
 | Screenshot (VLC: snapshot): the video picture only, full size, no pointer or controls; Downloads/screenshots | Shift+S | ✓ |
 | Next / previous chapter | Shift+N / Shift+P | ✓ |
 | Record | Shift+R | blocked (libVLC 4) |
-| Loop mode / random | L / R | ✓ |
+| Repeat mode / shuffle | L / R (L: off → playlist → **album** → song) | ✓ |
 | Open file / folder / network / capture / clipboard | Ctrl+O / Ctrl+F / Ctrl+N / Ctrl+C / Ctrl+V | ✓ |
 | Convert / stream | Ctrl+R / Ctrl+S | ✓ |
 | Right-click menu from the keyboard | Menu key, Shift+F10 | ✓ |

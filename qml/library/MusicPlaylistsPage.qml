@@ -12,8 +12,47 @@ Flickable {
     required property var app
     signal open(string location)
 
-    readonly property var spotify: library.revision >= 0 ? library.spotifyPlaylists() : []
-    readonly property var own: library.revision >= 0 ? library.playlists() : []
+    readonly property var spotify: library.musicRevision >= 0 ? library.spotifyPlaylists() : []
+    readonly property var own: library.musicRevision >= 0 && library.revision >= 0 ? library.playlists() : []
+
+    // The tile menu: rename, cover, order (and remove, for imports).
+    property var menuTarget: ({})       // { kind: "spotify" | "own", id, name, count, customCover }
+    function showMenu(target, item) {
+        menuTarget = target
+        tileMenu.popup(item, item.width / 2, item.height / 2)
+    }
+    function move(delta) {
+        const list = menuTarget.kind === "spotify" ? spotify : own
+        const at = list.findIndex(p => p.id === menuTarget.id)
+        const to = delta === "start" ? 0 : at + delta
+        if (menuTarget.kind === "spotify") library.moveSpotifyPlaylist(menuTarget.id, to)
+        else library.movePlaylist(menuTarget.id, to)
+    }
+    VMenu {
+        id: tileMenu
+        VMenuItem { text: qsTr("Open"); iconName: "music"; onTriggered: root.open(root.menuTarget.kind === "spotify" ? "music:spotify:" + root.menuTarget.id : "playlist:" + root.menuTarget.id) }
+        VMenuSeparator {}
+        VMenuItem { objectName: "renamePlaylist"; text: qsTr("Rename…"); iconName: "edit"; onTriggered: root.app.renamePlaylistTile(root.menuTarget) }
+        VMenuItem { text: qsTr("Change cover…"); iconName: "snapshot"; onTriggered: root.app.choosePlaylistCover(root.menuTarget) }
+        VMenuItem {
+            visible: root.menuTarget.customCover === true
+            text: root.menuTarget.kind === "spotify" ? qsTr("Use Spotify's cover") : qsTr("Remove the cover")
+            // (the VLCx cover only; Spotify's own cover is never changed)
+            iconName: "close"
+            onTriggered: root.menuTarget.kind === "spotify" ? root.library.setSpotifyPlaylistCover(root.menuTarget.id, "")
+                                                            : root.library.setPlaylistCover(root.menuTarget.id, "")
+        }
+        VMenuSeparator {}
+        VMenuItem { text: qsTr("Move earlier"); iconName: "back"; onTriggered: root.move(-1) }
+        VMenuItem { text: qsTr("Move later"); iconName: "forward"; onTriggered: root.move(1) }
+        VMenuItem { text: qsTr("Move to the start"); onTriggered: root.move("start") }
+        VMenuSeparator { visible: root.menuTarget.kind === "spotify" }
+        VMenuItem {
+            visible: root.menuTarget.kind === "spotify"
+            text: qsTr("Remove this import"); iconName: "close"
+            onTriggered: root.library.removeSpotifyPlaylist(root.menuTarget.id)
+        }
+    }
 
     contentHeight: column.implicitHeight + 40
     clip: true
@@ -30,7 +69,7 @@ Flickable {
         // ---- From Spotify
         RowLayout {
             Layout.fillWidth: true
-            Label { text: qsTr("From Spotify"); color: Theme.textStrong; font.pixelSize: Theme.fontHeader; font.weight: Font.Medium }
+            Label { text: qsTr("From Spotify"); color: Theme.textStrong; font.pixelSize: 21; font.weight: Font.DemiBold }
             Label {
                 visible: root.app.spotify.state === "connected"
                 text: qsTr("· %1").arg(root.app.spotify.userName)
@@ -44,6 +83,14 @@ Flickable {
                 text: root.spotify.length === 0 ? qsTr("Import from Spotify…") : qsTr("Import more or sync…")
                 onClicked: root.app.openSpotify()
             }
+        }
+
+        ProgressLine {
+            Layout.fillWidth: true
+            visible: root.library.matching || root.app.spotify.busy
+            text: root.library.matching ? qsTr("Matching with your music… %1 %").arg(Math.round(root.library.matchProgress * 100))
+                                        : (root.app.spotify.status || qsTr("Reading from Spotify…"))
+            value: root.library.matching ? root.library.matchProgress : root.app.spotify.progress
         }
 
         // Invitation when nothing is imported yet
@@ -80,14 +127,18 @@ Flickable {
             Repeater {
                 model: root.spotify
                 delegate: PlaylistTile {
+                    id: sTile
                     required property var modelData
                     objectName: "spotifyTile"
                     title: modelData.name
-                    image: modelData.image
+                    image: root.app.spotify.imageSource(modelData.image)
                     liked: modelData.id === "liked"
                     line: qsTr("%1 of %2 on this computer").arg(modelData.found + modelData.check).arg(modelData.count)
                     missing: modelData.missing
                     onClicked: root.open(modelData.location)
+                    onMenuRequested: root.showMenu({ kind: "spotify", id: modelData.id, name: modelData.name,
+                                                     spotifyName: modelData.spotifyName, customCover: modelData.customCover }, sTile)
+                    onCoverRequested: root.app.choosePlaylistCover({ kind: "spotify", id: modelData.id, name: modelData.name })
                 }
             }
         }
@@ -97,8 +148,8 @@ Flickable {
             Layout.topMargin: 16
             text: qsTr("Your playlists")
             color: Theme.textStrong
-            font.pixelSize: Theme.fontHeader
-            font.weight: Font.Medium
+            font.pixelSize: 21
+            font.weight: Font.DemiBold
         }
         Label {
             visible: root.own.length === 0
@@ -112,10 +163,14 @@ Flickable {
             Repeater {
                 model: root.own
                 delegate: PlaylistTile {
+                    id: oTile
                     required property var modelData
                     title: modelData.name
+                    image: modelData.image || ""
                     line: qsTr("%n item(s)", "", modelData.count)
                     onClicked: root.open("playlist:" + modelData.id)
+                    onMenuRequested: root.showMenu({ kind: "own", id: modelData.id, name: modelData.name, customCover: (modelData.image || "") !== "" }, oTile)
+                    onCoverRequested: root.app.choosePlaylistCover({ kind: "own", id: modelData.id, name: modelData.name })
                 }
             }
         }
@@ -123,6 +178,8 @@ Flickable {
 
     component PlaylistTile: AbstractButton {
         id: tile
+        signal menuRequested()
+        signal coverRequested()
         property string title
         property string image
         property string line
@@ -135,6 +192,16 @@ Flickable {
         background: Rectangle {
             radius: Theme.radiusMd
             color: tile.hovered ? Theme.raised : "transparent"
+        }
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: tile.menuRequested() }
+        IconButton {   // ⋯ on hover: rename, cover, order
+            objectName: "tileMenuButton"
+            z: 2
+            anchors { right: parent.right; top: parent.top; margins: 12 }
+            visible: tile.hovered
+            iconName: "more"
+            tip: qsTr("Rename, cover, order…")
+            onClicked: tile.menuRequested()
         }
         contentItem: ColumnLayout {
             spacing: 4
@@ -160,6 +227,12 @@ Flickable {
                     name: tile.liked ? "heartFilled" : "music"
                     size: 56
                     color: tile.liked ? Theme.accent : Theme.textMuted
+                }
+                CoverEditOverlay {   // ✎ in the middle on hover: the cover dialog
+                    objectName: "tileEditCover"
+                    compact: true
+                    shown: tile.hovered
+                    onClicked: tile.coverRequested()
                 }
             }
             Label {

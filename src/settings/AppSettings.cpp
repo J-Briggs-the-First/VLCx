@@ -65,6 +65,12 @@ const QList<QVariantMap> &schema()
                           tr("What to show when you open VLCx on its own, rather than by opening a file."), "choice", "library", false, "start"),
                     { { "library", tr("Show the library") }, { "player", tr("Show an empty player") },
                       { "resume", tr("Open what I watched last, paused") } });
+#if VLCX_HAVE_DBUS   // Linux desktop bus only
+        l << entry("general_mpris", "general", "Desktop", tr("Media keys and desktop controls"),
+                   tr("Shows VLCx in your desktop's media controls (the panel, lock screen, headset buttons, media keys) through MPRIS, and lets other programs and `vlcx --remote` control it. Only on this computer."), "bool", true);
+        l << entry("general_onePlayer", "general", "Desktop", tr("One player at a time"),
+                   tr("When VLCx starts playing, other players on this computer (Spotify, a browser, …) pause; when one of them starts, VLCx pauses. Two songs never play over each other."), "bool", true);
+#endif
         l << entry("general_rememberWindow", "general", "Startup", tr("Remember the window size and position"),
                    tr("Reopen the window where you left it."), "bool", true, false, "start");
         l << entry("general_log", "general", "Diagnostics", tr("Save a log"),
@@ -85,6 +91,9 @@ const QList<QVariantMap> &schema()
         l << choice(entry("interface_waveform", "interface", "Seek bar", tr("Show the sound on the seek bar"),
                           tr("Draws how loud each moment is, so quiet and loud parts are easy to find. The sound is read once in the background and remembered."), "choice", "off"),
                     { { "off", tr("Never") }, { "music", tr("For music") }, { "always", tr("For everything") } });
+        l << choice(entry("interface_scene", "interface", "Music", tr("Visualisation"),
+                          tr("What fills the now-playing screen while music plays, moving with the music: northern lights hanging below the top bar, or blue flames burning up from the bottom with smoke rising, which keep burning when the controls hide. The song moves to a small card above the play bar. More can be added to the visualisations folder (menu on the now-playing screen)."), "choice", "aurora"),
+                    { { "aurora", tr("Aurora") }, { "flames", tr("Flames") }, { "none", tr("None, just the cover") } });
         l << entry("interface_osd", "interface", "On-screen messages", tr("Show on-screen messages"),
                    tr("Short messages over the video, such as the volume when you change it."), "bool", true);
         l << entry("interface_osdKeys", "interface", "On-screen messages", tr("Name the key that was pressed"),
@@ -203,8 +212,8 @@ const QList<QVariantMap> &schema()
 
         // ---- Performance
         l << range(entry("performance_fileCaching", "performance", "Reading files", tr("File buffer"),
-                         tr("How much of a local file to read ahead. VLC's default is 1000 ms; raise it for slow disks or network folders."),
-                         "int", 1000, true, "nextItem"), 0, 60000, 100, tr("ms"));
+                         tr("How much of a local file to read before playing starts. VLCx uses 300 ms so songs start at once (VLC's own default is 1000 ms); raise it for slow disks or network folders."),
+                         "int", 300, true, "nextItem"), 0, 60000, 100, tr("ms"));
         l << entry("performance_dropLate", "performance", "Smoothness", tr("Skip late frames"),
                    tr("On a slow computer, drop frames that are late so sound and picture stay together. Turn off to see every frame."),
                    "bool", true, false, "restart");
@@ -272,6 +281,21 @@ void AppSettings::load()
             v = e.value(QStringLiteral("default"));
         m_values.insert(key, v);
     }
+    // 0.12's "Aurora while music plays" switch became the now-playing scene: keep "off" as "none".
+    if (!store->contains(QStringLiteral("settings/interface_scene"))
+        && store->value(QStringLiteral("settings/interface_aurora")).toString() == QLatin1String("false"))
+        m_values.insert(QStringLiteral("interface_scene"), QStringLiteral("none"));
+    // 0.15: "Another world" is gone, and the blue fire on the bar became the Flames visualisation.
+    // Done once: the old keys are removed and the result is saved.
+    if (store->contains(QStringLiteral("settings/interface_blueFire"))) {
+        if (store->value(QStringLiteral("settings/interface_blueFire")).toString() == QLatin1String("true")) {
+            m_values.insert(QStringLiteral("interface_scene"), QStringLiteral("flames"));
+            store->setValue(QStringLiteral("settings/interface_scene"), QStringLiteral("flames"));
+        }
+        store->remove(QStringLiteral("settings/interface_blueFire"));
+    }
+    if (store->value(QStringLiteral("settings/interface_scene")).toString() == QLatin1String("world"))
+        store->setValue(QStringLiteral("settings/interface_scene"), QStringLiteral("aurora"));   // already "aurora" in m_values
     // Hidden values the app keeps for itself ("state_…": window geometry, subtitle style), not listed.
     store->beginGroup(QStringLiteral("state"));
     for (const QString &k : store->childKeys())
@@ -356,6 +380,12 @@ QVariant AppSettings::normalized(const QVariantMap &e, const QVariant &v, bool *
                 *ok = true;
                 return s;
             }
+        // A visualisation from the visualisations folder ("ext:<name>", src/visual/Visualisations.h).
+        if (e.value(QStringLiteral("key")).toString() == QLatin1String("interface_scene")
+            && s.startsWith(QLatin1String("ext:")) && s.size() > 4 && !s.contains(QLatin1Char('/'))) {
+            *ok = true;
+            return s;
+        }
         return {};
     }
     if (type == QLatin1String("text") || type == QLatin1String("path")) {
@@ -457,8 +487,8 @@ QStringList AppSettings::mediaOptions() const
     const int net = m_values.value(QStringLiteral("network_caching")).toInt();
     if (net != 1000)
         opts << QStringLiteral(":network-caching=%1").arg(net);
+    // Always passed: VLC's own default (1000 ms) delays the start of every local song by a second.
     const int file = m_values.value(QStringLiteral("performance_fileCaching")).toInt();
-    if (file != 1000)
-        opts << QStringLiteral(":file-caching=%1").arg(file);
+    opts << QStringLiteral(":file-caching=%1").arg(file);
     return opts;
 }

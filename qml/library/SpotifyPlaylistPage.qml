@@ -15,8 +15,10 @@ Item {
     required property var app
     required property string playlistId
 
-    readonly property var info: library.revision >= 0 ? library.spotifyPlaylist(playlistId) : ({})
-    readonly property var tracks: library.revision >= 0 ? library.spotifyTracks(playlistId) : []
+    // musicRevision (likes, imports, matching), not revision: playing a song touches the history,
+    // and must not re-read a 1,500-song playlist each time.
+    readonly property var info: library.musicRevision >= 0 ? library.spotifyPlaylist(playlistId) : ({})
+    readonly property var tracks: library.musicRevision >= 0 ? library.spotifyTracks(playlistId) : []
     readonly property var playable: tracks.filter(t => t.state !== "missing" && t.path !== "")
     property string onlyState: ""      // "" = all; "missing" = just the gaps
 
@@ -24,8 +26,9 @@ Item {
         const urls = playable.map(t => t.url)
         const start = Math.max(0, playable.findIndex(t => t.pos === track.pos))
         if (urls.length === 0) return
+        root.app.keepLibraryOnce = true          // stays in the library: the now-playing strip shows it
         root.app.player.playList(urls, start)
-        root.app.closeLibrary()
+        root.app.player.setQueueAlbums(playable.map(t => t.album || ""))
     }
     function durationText(ms) {
         const s = Math.round(ms / 1000)
@@ -53,7 +56,7 @@ Item {
                 Image {
                     anchors.fill: parent
                     visible: status === Image.Ready
-                    source: root.info.image || ""
+                    source: root.app.spotify.imageSource(root.info.image || "")
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     sourceSize: Qt.size(300, 300)
@@ -64,6 +67,14 @@ Item {
                     name: root.playlistId === "liked" ? "heartFilled" : "music"
                     size: 64
                     color: root.playlistId === "liked" ? Theme.accent : Theme.textMuted
+                }
+                // ✎ on hover, in the middle: change the VLCx cover (Spotify's stays as it is).
+                HoverHandler { id: coverHover }
+                CoverEditOverlay {
+                    objectName: "editCover"
+                    shown: coverHover.hovered
+                    radius: Theme.radiusMd
+                    onClicked: root.app.choosePlaylistCover({ kind: "spotify", id: root.playlistId, name: root.info.name })
                 }
             }
             ColumnLayout {
@@ -125,9 +136,13 @@ Item {
                         text: qsTr("Match again")
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Look for these songs again, e.g. after adding a music folder. Your own choices are kept.")
-                        onClicked: {
-                            const n = root.library.reconcileSpotify(root.playlistId)
-                            root.app.act(qsTr("%n song(s) found on this computer", "", n), "")
+                        enabled: !root.library.matching
+                        onClicked: root.library.reconcileSpotify(root.playlistId)
+                        Connections {
+                            target: root.library
+                            function onReconcileFinished(id, found) {
+                                if (id === root.playlistId) root.app.act(qsTr("%n song(s) found on this computer", "", found), "")
+                            }
                         }
                     }
                     IconButton {
@@ -138,7 +153,7 @@ Item {
                             id: pageMenu
                             VMenuItem { text: qsTr("Sync with Spotify…"); iconName: "sync"; onTriggered: root.app.openSpotify() }
                             VMenuItem { text: qsTr("Open in Spotify"); iconName: "external"; enabled: root.playlistId !== "liked"
-                                        onTriggered: Qt.openUrlExternally("https://open.spotify.com/playlist/" + root.playlistId) }
+                                        onTriggered: { root.app.player.pause(); Qt.openUrlExternally("https://open.spotify.com/playlist/" + root.playlistId) } }
                             VMenuSeparator {}
                             VMenuItem { text: qsTr("Remove this import"); iconName: "close"
                                         onTriggered: { root.library.removeSpotifyPlaylist(root.playlistId); root.app.openLibrary("music:playlists") } }
@@ -146,6 +161,17 @@ Item {
                     }
                 }
             }
+        }
+
+        ProgressLine {
+            Layout.fillWidth: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            Layout.bottomMargin: 8
+            visible: root.library.matching || root.app.spotify.busy
+            text: root.library.matching ? qsTr("Matching with your music… %1 %").arg(Math.round(root.library.matchProgress * 100))
+                                        : (root.app.spotify.status || qsTr("Reading from Spotify…"))
+            value: root.library.matching ? root.library.matchProgress : root.app.spotify.progress
         }
 
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
@@ -200,7 +226,7 @@ Item {
                         opacity: row.missing ? 0.45 : 1
                         Image {   // Spotify's art, or your file's when Spotify gives none
                             anchors.fill: parent
-                            source: row.modelData.image ? row.modelData.image : (row.modelData.thumb ? AppUtils.localFileUrl(row.modelData.thumb) : "")
+                            source: row.modelData.image ? root.app.spotify.imageSource(row.modelData.image) : (row.modelData.thumb ? AppUtils.localFileUrl(row.modelData.thumb) : "")
                             asynchronous: true
                             sourceSize: Qt.size(72, 72)
                             fillMode: Image.PreserveAspectCrop
@@ -272,7 +298,7 @@ Item {
                         leftPadding: 10; rightPadding: 10
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Play in Spotify (the app or the web player)")
-                        onClicked: Qt.openUrlExternally(root.app.spotify.spotifyTrackUrl(row.modelData.id))
+                        onClicked: { root.app.player.pause(); Qt.openUrlExternally(root.app.spotify.spotifyTrackUrl(row.modelData.id)) }   // one song at a time
                     }
                     VButton {
                         visible: row.missing
@@ -282,7 +308,7 @@ Item {
                         leftPadding: 10; rightPadding: 10
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Search for it in YouTube Music")
-                        onClicked: Qt.openUrlExternally(root.app.spotify.youTubeMusicSearchUrl(row.modelData.artist, row.modelData.title))
+                        onClicked: { root.app.player.pause(); Qt.openUrlExternally(root.app.spotify.youTubeMusicSearchUrl(row.modelData.artist, row.modelData.title)) }
                     }
                     IconButton {
                         visible: row.missing

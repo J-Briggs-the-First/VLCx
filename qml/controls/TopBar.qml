@@ -25,6 +25,7 @@ Rectangle {
     signal minimizeClicked()
     signal maximizeClicked()
     signal closeClicked()
+    signal wheelTurned(bool up)
 
     implicitHeight: Theme.barHeight - 4
     color: Theme.surface
@@ -45,6 +46,7 @@ Rectangle {
             if (Math.abs(m.x - pressAt.x) + Math.abs(m.y - pressAt.y) > 4) root.Window.window.startSystemMove()
         }
         onDoubleClicked: (m) => { if (m.button === Qt.LeftButton && !root.fullscreen) root.maximizeClicked() }
+        onWheel: (w) => root.wheelTurned(w.angleDelta.y > 0)
     }
 
     RowLayout {

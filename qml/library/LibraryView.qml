@@ -36,6 +36,7 @@ Rectangle {
     readonly property bool searching: filter.length > 0 && !isFolderView
     readonly property var items: {
         if (library.revision < 0) return []   // a real dependency (a bare read can be compiled away)
+        if (!root.visible) return []           // closed: don't re-read folders while music plays
         if (searching) return library.search(filter)
         if (location === "recent") return library.history(300)
         if (isFolderView) return library.browse(location, sort, filter)

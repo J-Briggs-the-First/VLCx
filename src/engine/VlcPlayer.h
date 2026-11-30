@@ -27,6 +27,8 @@ class VlcPlayer : public QObject {
     Q_PROPERTY(bool ready READ ready CONSTANT)
     Q_PROPERTY(bool hasMedia READ hasMedia NOTIFY mediaChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
+    // Stopped (not just paused): after Stop, until something plays again. The desktop's controls show it.
+    Q_PROPERTY(bool stopped READ stopped NOTIFY playingChanged)
     Q_PROPERTY(qint64 time READ time NOTIFY timeChanged)
     Q_PROPERTY(qint64 length READ length NOTIFY lengthChanged)
     Q_PROPERTY(double position READ position NOTIFY timeChanged)
@@ -63,7 +65,8 @@ class VlcPlayer : public QObject {
 
     // Playback (right-click → Playback / Playlist / Audio, brief §3)
     Q_PROPERTY(double rate READ rate WRITE setRate NOTIFY rateChanged)
-    Q_PROPERTY(QString loopMode READ loopMode WRITE setLoopMode NOTIFY playlistModeChanged) // "off" | "all" | "one"
+    // Repeat: "off" | "all" (the playlist / queue) | "album" (the playing song's album) | "one" (the song)
+    Q_PROPERTY(QString loopMode READ loopMode WRITE setLoopMode NOTIFY playlistModeChanged)
     Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY playlistModeChanged)
     Q_PROPERTY(int stereoMode READ stereoMode WRITE setStereoMode NOTIFY stereoModeChanged)    // libvlc_audio_output_channel_t
     Q_PROPERTY(QVariantList recentMedia READ recentMedia NOTIFY recentMediaChanged)          // [{ url, name }]
@@ -119,6 +122,7 @@ public:
     bool ready() const { return m_player != nullptr; }
     bool hasMedia() const { return m_index >= 0; }
     bool playing() const { return m_playing; }
+    bool stopped() const { return m_stopped; }
     qint64 time() const { return m_time; }
     qint64 length() const { return m_length; }
     double position() const { return m_length > 0 ? double(m_time) / double(m_length) : 0.0; }
@@ -131,7 +135,7 @@ public:
     QVariantMap metadata() const { return m_meta; }
     int queueIndex() const { return m_index; }
     int queueCount() const { return int(m_queue.size()); }
-    bool canPrevious() const { return m_index > 0 || (m_loopMode == QLatin1String("all") && m_queue.size() > 1); }
+    bool canPrevious() const;
     bool canNext() const { return nextIndex() >= 0; }
     QString errorString() const { return m_error; }
 
@@ -271,6 +275,9 @@ public:
     Q_INVOKABLE QVariantList equalizerPresets() const;      // [{ index, name, bands: [dB…], preamp }]
     Q_INVOKABLE QVariantList equalizerFrequencies() const;  // Hz for each band
     Q_INVOKABLE void setEqualizerPreset(int index);
+    // Albums of the queue's items, in queue order (the library passes them when it plays a list), for
+    // "repeat album". Items without one learn it from their tags when they play.
+    Q_INVOKABLE void setQueueAlbums(const QStringList &albums);
     Q_INVOKABLE void setEqualizerBand(int band, double db);
 
     Q_INVOKABLE void setAdjust(const QString &name, double value); // "brightness", "contrast", "saturation", "hue", "gamma"
@@ -382,10 +389,19 @@ private:
         QUrl url;
         QString title;        // from a playlist (#EXTINF) or a dialog; empty = use the file name
         QStringList options;  // per-item libVLC options, e.g. ":input-slave=pulse://"
+        QString album;        // for "repeat album": from the library (setQueueAlbums) or the song's tags
     };
+    // Shuffle: a real permutation of the queue (Fisher-Yates). Every item plays once before any repeats;
+    // Previous walks back through what played. Rebuilt when the queue changes.
+    mutable QVector<int> m_order;
+    mutable int m_orderPos = -1;
+    void ensureOrder() const;
+    void reshuffleFrom(int first) const;   // a new permutation that starts with `first`
+    QString albumOf(int index) const;
     QList<QueueEntry> m_queue;
     int m_index = -1;
     bool m_playing = false;
+    bool m_stopped = false;
     qint64 m_time = 0;
     qint64 m_length = 0;
     int m_volume = 100;

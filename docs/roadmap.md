@@ -16,8 +16,8 @@ Effort is given in "rounds", each about the size of one phase so far.
 | **8** | **Music, Spotify-style:** playlists, artwork, album and artist pages, liked songs; **Spotify import** (Liked Songs, playlists) reconciled with local files; gaps in red with Play in Spotify / YouTube Music / choose a file / find in a store | §6 | 2 | ✅ 0.11 (real-account check by the owner pending) |
 | 9 | libVLC 4 engine: GPU video, recording, native thumbnails | §2, §3 | 2 | planned |
 | 10 | Flatpak (Flathub) and distribution packages | — | 1 | planned |
-| 11 | **Windows** (then macOS) | — | 2 (+1) | planned |
-| 12 | **Android** (phones, tablets; TV later) | §10 | 3–4 | planned |
+| 11 | **Windows** (then macOS) | — | 2 (+1) | started: build recipe 0.15 ([INSTALL_WINDOWS.md](../INSTALL_WINDOWS.md)), not yet built on Windows |
+| 12 | **Android** (phones, tablets; TV later) | §10 | 3–4 | started: first port 0.15 ([INSTALL_ANDROID.md](../INSTALL_ANDROID.md)), not yet built or run on a device |
 | 13 | **Web**: project site and VLCx Remote; in-browser player as research | — | 1–2 | planned |
 | later | Onboarding, layout editor, profiles; OpenSubtitles (opt-in) | §4, §10 | 2 | planned |
 
@@ -106,7 +106,13 @@ These block Flathub, the Microsoft Store, Google Play and F-Droid, so they come 
 - Later: the system keyring via QtKeychain (`qtkeychain-qt6-dev`) when installed.
 
 **Limits:**
-- Spotify's development-mode apps serve up to 25 approved users, and since November 2024 they can't read Spotify-owned editorial playlists. That's fine for importing your own library.
+- **Spotify's February 2026 Web API changes** (enforced 9 March 2026):
+  - a development-mode app's owner needs Premium;
+  - new apps have up to 5 users, each added under User Management;
+  - playlist songs come from `/playlists/{id}/items`;
+  - **only playlists you own or collaborate on can be read** (followed ones answer 403).
+
+  VLCx handles all of this; see [`docs/spotify.md`](spotify.md). Bring-your-own Client ID keeps the 5-user cap per person, not per VLCx.
 - Spotify's own "local files" in playlists carry no ID; they're matched by name like the rest.
 
 **Done when:**
@@ -156,7 +162,7 @@ libVLC 4 (VLC 4.0) brings what libVLC 3 can't do:
   - network for streams;
   - PulseAudio or PipeWire, and Wayland with X11 fallback.
   The library's folder watching works through the portal's document store.
-- **Debian/Ubuntu `.deb`** via CPack, or a PPA.
+- **Debian/Ubuntu `.deb`** via CPack: **done (0.13.0)**. `tools/package-deb.sh` → `dist/vlcx_<version>_amd64.deb`, dependencies from `dpkg-shlibdeps` plus the QML and VLC plugin packages. Next: a **PPA** (or GitHub release assets) so people don't have to build it.
 - **Fedora** COPR spec, **Arch** AUR `PKGBUILD`.
 - Needs phase 0's licence first.
 
@@ -171,6 +177,15 @@ libVLC 4 (VLC 4.0) brings what libVLC 3 can't do:
 - **libVLC from VideoLAN's official Windows build** (the `vlc-3.0.x-win64.7z` archive contains `sdk/include`, `sdk/lib`, `libvlc.dll`, `libvlccore.dll` and `plugins/`).
 
 The code is already portable: Qt, standard C++, and the RV32 frame-callback renderer.
+
+**Done in 0.15** (see [INSTALL_WINDOWS.md](../INSTALL_WINDOWS.md)):
+- CMake finds libVLC through `VLC_SDK_DIR`; MSVC flags and the `ssize_t` gap are handled (`src/engine/LibVlc.h`).
+- D-Bus is optional (`VLCX_DBUS`); one window works through a local pipe.
+- The `.rc` file carries the icon and version details.
+- Capture uses DirectShow.
+- `tools/package-windows.ps1` builds, runs `windeployqt`, adds VLC's DLLs and plugins, and zips the folder.
+
+What's left is below.
 
 | Work | Detail |
 |---|---|
@@ -190,6 +205,17 @@ The code is already portable: Qt, standard C++, and the RV32 frame-callback rend
 ---
 
 ## Phase 12: Android
+
+**Done in 0.15** (see [INSTALL_ANDROID.md](../INSTALL_ANDROID.md)), with Qt for Android and the native `libvlc.so` from `libvlc-all` 3.7.x (`tools/fetch-libvlc-android.sh`):
+- the manifest: permissions, *Open with*, `singleTask`, adaptive icon;
+- libVLC loaded through Java first;
+- runtime media permissions;
+- `content://` files passed to libVLC as `fd://`;
+- folders from the system picker mapped to real paths;
+- OpenSL ES sound;
+- video through the existing CPU frame path, as a first step.
+
+Not done yet: the native video surface, MediaSession, touch layout and bottom sheets.
 
 **Recommended approach: Qt for Android + libVLC's C API.** This reuses VLCx's C++ engine layer, models and much of the QML, rather than rewriting in Kotlin. A Kotlin app on top of VLC-Android's `libvlc-all` would duplicate the official VLC for Android, so it's the fallback only.
 
@@ -232,6 +258,34 @@ libVLC doesn't run in browsers in production. VLC.js, VideoLAN's WebAssembly por
 **Done when (1 and 2):** the site is live, and a phone on the same Wi-Fi can pair with and control VLCx in under 30 seconds.
 
 ---
+
+## Ideas: better than VLC and Spotify together
+
+These are candidates after phase 8, each to pass the new-feature gate (guardrails/06). ★ marks what neither VLC nor Spotify does today.
+
+**Music playback (libVLC strengths Spotify lacks):**
+- ★ **Synced lyrics** from `.lrc` files and embedded tags, shown karaoke-style. This reuses the subtitle timeline (`SubtitleCues`) and lets you drag lines into sync.
+- **Gapless playback and crossfade**: pre-roll the next song on a second libVLC player and fade between them, with album-aware "no crossfade inside an album".
+- **ReplayGain** (track or album mode, `--audio-replay-gain-mode`) next to "Even out loud and quiet parts". An **EQ per genre or playlist**, reusing presets.
+- **Lossless and hi-res** badges (FLAC/ALAC/WAV/DSD, bit depth and sample rate in Now playing), and output device per playlist (headphones or DAC).
+- **Visualisations** in Now playing (VLC's spectrum and projectM modules).
+- **Internet radio** directories (Icecast/SHOUTcast through VLC's discovery) and **podcasts** by RSS, with chapters, bookmarks and resume, which already work for long audio.
+- **Cast** music to Chromecast and UPnP renderers (libVLC renderer discovery).
+
+**Library intelligence (local, private):**
+- ★ **Smart playlists**: rules on genre, year, rating, play count, last played and recently added, kept up to date.
+- ★ **"Your year"** stats built from local history, never uploaded.
+- **Library health**: duplicates (the matcher finds them), missing covers or tags, and an optional opt-in MusicBrainz/AcoustID lookup to fix tags.
+- **Ratings and play counts**, with opt-in **scrobbling** to ListenBrainz or Last.fm.
+
+**Spotify, within its rules:**
+- ★ **Hybrid queue**: a rebuilt playlist plays your files through VLCx, and for each red gap **Spotify Connect** plays that one song on your Spotify app, then hands back. It needs Premium and the `user-modify-playback-state` scope. One playlist, no gaps, nothing downloaded.
+- **Two-way likes:** ♥ in VLCx likes it on Spotify too (`user-library-modify`, opt-in).
+- **Export:** push a VLCx playlist to Spotify as a new playlist (`playlist-modify-private`, opt-in), with local-only songs listed in the description.
+- **Auto-sync** on start when a playlist's `snapshot_id` changed, with a "what changed" note (added and removed songs).
+- **Artist pages:** Spotify's artist image when connected (opt-in), the files' tags otherwise.
+
+**Out of bounds:** downloading or ripping from Spotify, YouTube or any service (terms and copyright), and recommendation features built on endpoints Spotify removed in 2024.
 
 ## Later: brief §10 and §4 leftovers
 

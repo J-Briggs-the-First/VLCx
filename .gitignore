@@ -4,3 +4,4 @@ build-*/
 *.user
 assets/*.zip
 dist/
+third_party/

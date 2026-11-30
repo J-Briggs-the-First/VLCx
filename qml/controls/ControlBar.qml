@@ -29,12 +29,21 @@ Rectangle {
     function closePopups() { tracks.close() }
 
     implicitHeight: Theme.barHeight
-    color: Theme.surface
+    // With the blue fire behind it, the bar turns see-through so the flames show behind the controls.
+    property bool seeThrough: false
+    color: seeThrough ? Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.68) : Theme.surface
 
     HoverHandler { id: hover }
 
     // Swallow clicks so they don't reach the video's double-click/fullscreen handler.
-    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+    // …and the wheel over the bar changes the volume (like over the video).
+    signal wheelTurned(bool up)
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => root.wheelTurned(w.angleDelta.y > 0) }
+
+    // Music gets shuffle and repeat beside the play controls (as streaming apps do); video doesn't need them there.
+    readonly property bool music: player.hasMedia && player.mediaKind(player.currentUrl.toString()) === "audio"
+    signal loopRequested(string mode)
+    signal shuffleRequested()
 
     RowLayout {
         anchors.fill: parent
@@ -42,6 +51,14 @@ Rectangle {
         anchors.rightMargin: 10
         spacing: 6
 
+        IconButton {
+            objectName: "shuffleButton"
+            visible: root.music
+            iconName: "shuffle"
+            active: root.player.shuffle
+            tip: (root.player.shuffle ? qsTr("Shuffle: on") : qsTr("Shuffle: off")) + "  ·  " + Hotkeys.labels.random
+            onClicked: root.shuffleRequested()
+        }
         IconButton {
             iconName: "previous"
             tip: qsTr("Previous") + "  ·  " + Hotkeys.labels.prev
@@ -58,6 +75,24 @@ Rectangle {
             tip: qsTr("Next") + "  ·  " + Hotkeys.labels.next
             enabled: root.player.canNext
             onClicked: root.player.next()
+        }
+        IconButton {   // repeat: off → playlist → album → song
+            id: repeatButton
+            objectName: "repeatButton"
+            visible: root.music
+            iconName: "loop"
+            active: root.player.loopMode !== "off"
+            tip: ({ off: qsTr("Repeat: off"), all: qsTr("Repeat: playlist"), album: qsTr("Repeat: album"), one: qsTr("Repeat: song") })[root.player.loopMode]
+                 + "  ·  " + Hotkeys.labels.loop
+            onClicked: root.loopRequested(({ off: "all", all: "album", album: "one", one: "off" })[root.player.loopMode])
+            Label {   // which repeat: A(lbum) or 1 (song)
+                visible: root.player.loopMode === "album" || root.player.loopMode === "one"
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 2; bottomMargin: 1 }
+                text: root.player.loopMode === "one" ? "1" : "A"
+                color: Theme.accent
+                font.pixelSize: 9
+                font.bold: true
+            }
         }
 
         Label {

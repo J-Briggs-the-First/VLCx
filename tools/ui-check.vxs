@@ -115,9 +115,13 @@ click 1104 22
 wait 800
 expect sidebar.tab === "audio"
 shot 12-sidebar-audio-eq
-key H
-key H
+# The 30 s clip may be near its end by now on a slow machine, and the next item starts with no delay: rewind first.
+eval player.jump(-player.time)
 wait 300
+expect player.currentUrl.toString().endsWith("multi.mkv")
+key H
+key H
+wait 700
 expect player.subtitleDelay === 100
 key Ctrl+E
 wait 400
@@ -417,7 +421,7 @@ click 906 642
 wait 2500
 expect spotify.state === "connected"
 expect spotifyDialog.step === "choose"
-expect spotify.playlists.length === 3
+expect spotify.playlists.length === 4
 eval spotifyDialog.toggle("roadtrip", true)
 wait 300
 shot 44-spotify-choose
@@ -427,7 +431,7 @@ expect spotifyDialog.step === "music"
 click 906 642
 wait 3500
 expect spotifyDialog.step === "done"
-expect library.spotifyPlaylist("roadtrip").missing === 1
+expect library.spotifyPlaylist("roadtrip").missing === 2
 expect library.spotifyPlaylist("roadtrip").check === 1
 expect library.spotifyPlaylist("liked").found === 4
 shot 45-spotify-imported
@@ -446,9 +450,101 @@ expect library.spotifyTracks("roadtrip")[3].state === "linked"
 # Play: the songs you have, in Spotify's order
 click 458 274
 wait 1500
-expect !libraryOpen
+# Music keeps you in the library: the now-playing strip shows the song above the bar.
+expect libraryOpen
+expect nowStrip.visible
 expect player.queueCount === 4
 expect player.title === "01 Highway.mp3" || player.metadata.title === "Highway"
+# Shuffle and repeat sit beside the play controls for music; repeat cycles playlist → album → song
+expect controlBar.music
+eval setLoop("album")
+expect player.loopMode === "album"
+eval toggleShuffle()
+expect player.shuffle
+shot 47-music-keeps-library
+eval toggleShuffle()
+eval setLoop("off")
+# The full now-playing screen, with the aurora; Esc goes back to the library
+eval closeLibrary()
+wait 2500
+expect !libraryOpen
+eval poke()
+wait 400
+shot 48-now-playing-aurora
+# With a visualisation the song is a small card at the lower left, above the play bar
+expect scene === "aurora"
+expect nowPlaying.hasScene
+# The visualisation menu (top right): Aurora, Flames, None, then reloading and the folder
+click 1215 65
+wait 700
+shot 49-visualisation-menu
+# Flames: blue flames and smoke from the bottom edge, behind a see-through bar
+click 1150 145
+wait 2500
+expect scene === "flames"
+expect controlBar.seeThrough
+eval poke()
+wait 400
+expect controlBar.visible
+shot 50-now-playing-flames
+# …and they keep burning when the controls hide
+eval pointerActive = false
+wait 1200
+expect !controlBar.visible
+shot 51-flames-controls-hidden
+eval poke()
+wait 400
+# None: just the cover, in the middle
+eval AppSettings.set("interface_scene", "none")
+wait 600
+expect !nowPlaying.hasScene
+expect !controlBar.seeThrough
+# A visualisation from the visualisations folder (docs/visualisations.md), picked up by "Reload"
+eval visualisations.folders = ["${DEMO}/visualisations"]
+eval visualisations.reload()
+expect visualisations.find("ext:Starfield").name === "Star field"
+eval AppSettings.set("interface_scene", "ext:Starfield")
+wait 1500
+expect nowPlaying.extLoaded
+shot 52-now-playing-from-folder
+eval AppSettings.set("interface_scene", "aurora")
+key Esc
+wait 600
+expect libraryOpen
+# On the desktop bus: VLCx's media controls (MPRIS) answer, on the check's private bus
+expect mpris.registered
+expect mpris.metadata().hasOwnProperty("xesam:title")
+# Playlist tiles: your own name (kept across syncs) and order
+eval library.renameSpotifyPlaylist("roadtrip", "Road Trip 2026")
+expect library.spotifyPlaylist("roadtrip").name === "Road Trip 2026"
+eval library.moveSpotifyPlaylist("roadtrip", 0)
+expect library.spotifyPlaylists()[0].id === "roadtrip"
+eval libraryView.go("music:playlists")
+wait 900
+# Pointing at a tile's cover: a round ✎ in the middle changes the cover
+move 328 267
+wait 600
+shot 53-tile-change-cover
+click 328 267
+wait 700
+expect coverDialog.opened
+key Esc
+wait 400
+expect !coverDialog.opened
+rclick 330 300
+wait 600
+shot 54-playlist-tile-menu
+key Esc
+wait 300
+# The cover dialog: the VLCx cover and Spotify's, side by side and independent
+eval choosePlaylistCover({ kind: "spotify", id: "roadtrip", name: "Road Trip 2026" })
+wait 700
+expect coverDialog.opened
+expect coverDialog.spotify
+shot 55-cover-dialog
+key Esc
+wait 400
+expect !coverDialog.opened
 # Liked songs and an album page
 eval library.setLiked(library.browse("music:songs")[0].path, true)
 eval openLibrary("music:liked")
@@ -456,7 +552,18 @@ wait 900
 expect library.browse("music:liked").length === 1
 eval libraryView.go("music:album:The Seek Bars\tNight Drive")
 wait 1500
-shot 47-music-album
+shot 56-music-album
+# The playlist page's big cover: pointing at it shows "Change cover" in the middle
+eval libraryView.go("music:spotify:roadtrip")
+wait 1200
+move 315 218
+wait 600
+shot 57-header-change-cover
+click 315 218
+wait 700
+expect coverDialog.opened
+key Esc
+wait 400
 eval openLibrary("")
 key Esc
 wait 400

@@ -9,6 +9,11 @@
 # Needs: ffmpeg; optional xvfb (sudo apt-get install xvfb) for the real X11 path.
 set -euo pipefail
 
+# Run on a private D-Bus session, so VLCx's desktop controls (MPRIS) never appear on your own desktop.
+if [ -z "${VLCX_PRIVATE_BUS:-}" ] && command -v dbus-run-session >/dev/null; then
+    VLCX_PRIVATE_BUS=1 exec dbus-run-session -- "$0" "$@"
+fi
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(realpath -m "${1:-$ROOT/preview/screens}")"
 APP="$ROOT/build/vlcx"
@@ -26,6 +31,8 @@ DEMO="$WORK/demo"
 S01="$DEMO/Videos/Shows/The Wand/S01"
 
 echo "== Demo media"
+mkdir -p "$DEMO/visualisations"
+cp "$ROOT"/docs/visualisations/examples/* "$DEMO/visualisations/"   # an add-on visualisation (docs/visualisations.md)
 mkdir -p "$S01" "$DEMO/Videos/Shows/The Wand/S02" "$DEMO/Videos/Films" "$DEMO/Music/Juxtopposed" "$DEMO/Music/Night Drive"
 ff() { ffmpeg -loglevel error -y "$@"; }
 i=0
@@ -113,7 +120,7 @@ set +e
 FORMAT=png
 [ "$OUT" = "$ROOT/preview/screens" ] && FORMAT=jpg   # the committed gallery stays small
 "$APP" --ui-script "$ROOT/tools/ui-check.vxs" --ui-out "$OUT" --ui-demo "$DEMO" --ui-format "$FORMAT" 2>&1 \
-    | grep -E '^(ui-script|vlcx):'
+    | grep -E '^(ui-script|vlcx):|\.qml:'
 status=${PIPESTATUS[0]}
 set -e
 echo "== Screenshots in $OUT"

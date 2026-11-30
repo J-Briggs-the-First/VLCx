@@ -6,11 +6,15 @@
 #include "music/TrackMatcher.h"
 
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
 #include <QFileInfo>
 #include <QHash>
 #include <QSet>
 #include <QSqlDatabase>
 #include <QSqlQuery>
+#include <QThread>
 #include <QUrl>
 
 namespace {
@@ -119,34 +123,50 @@ void Library::saveSpotifyPlaylist(const QVariantMap &playlist, const QVariantLis
 
 QVariantList Library::spotifyPlaylists() const
 {
+    return spotifyPlaylistRows({});
+}
+
+QVariantList Library::spotifyPlaylistRows(const QString &only) const
+{
     QVariantList out;
     QSqlQuery q(QSqlDatabase::database(m_connection));
-    q.exec(QStringLiteral(
-        "SELECT p.id, p.name, p.owner, p.image, p.imported_at, COUNT(t.pos), "
+    q.prepare(QStringLiteral(
+        "SELECT p.id, CASE WHEN p.custom_name <> '' THEN p.custom_name ELSE p.name END, p.owner, "
+        "p.image, p.imported_at, COUNT(t.pos), "
         "SUM(CASE WHEN t.state IN ('found', 'linked') THEN 1 ELSE 0 END), SUM(CASE WHEN t.state = 'check' THEN 1 ELSE 0 END), "
         "SUM(CASE WHEN t.state = 'missing' THEN 1 ELSE 0 END), "
-        "(SELECT image FROM spotify_tracks i WHERE i.playlist_id = p.id AND i.image <> '' ORDER BY i.pos LIMIT 1) "
-        "FROM spotify_playlists p LEFT JOIN spotify_tracks t ON t.playlist_id = p.id GROUP BY p.id ORDER BY p.pos, p.name"));
+        "(SELECT image FROM spotify_tracks i WHERE i.playlist_id = p.id AND i.image <> '' ORDER BY i.pos LIMIT 1), "
+        "p.name, p.custom_image "
+        "FROM spotify_playlists p LEFT JOIN spotify_tracks t ON t.playlist_id = p.id "
+        "WHERE (:only = '' OR p.id = :only) GROUP BY p.id ORDER BY p.pos, p.name"));
+    q.bindValue(QStringLiteral(":only"), only.isNull() ? QString::fromLatin1("") : only);
+    q.exec();
     while (q.next()) {
-        QString image = q.value(3).toString();
-        if (image.isEmpty())
-            image = q.value(9).toString();
+        // Two independent covers: Spotify's (from the last sync; else the first song's album art) and
+        // yours (set in VLCx, never sent to Spotify, never touched by a sync). Shown: yours, else Spotify's.
+        QString spotifyImage = q.value(3).toString();
+        if (spotifyImage.isEmpty())
+            spotifyImage = q.value(9).toString();
+        const QString customImage = q.value(11).toString();
+        const QString image = customImage.isEmpty() ? spotifyImage : customImage;
         out.append(QVariantMap { { QStringLiteral("type"), QStringLiteral("spotify") }, { QStringLiteral("id"), q.value(0).toString() },
                                  { QStringLiteral("name"), q.value(1).toString() }, { QStringLiteral("owner"), q.value(2).toString() },
                                  { QStringLiteral("image"), image }, { QStringLiteral("importedAt"), q.value(4).toLongLong() },
                                  { QStringLiteral("count"), q.value(5).toInt() }, { QStringLiteral("found"), q.value(6).toInt() },
                                  { QStringLiteral("check"), q.value(7).toInt() }, { QStringLiteral("missing"), q.value(8).toInt() },
-                                 { QStringLiteral("location"), QStringLiteral("music:spotify:") + q.value(0).toString() } });
+                                 { QStringLiteral("location"), QStringLiteral("music:spotify:") + q.value(0).toString() },
+                                 { QStringLiteral("spotifyName"), q.value(10).toString() },
+                                 { QStringLiteral("spotifyImage"), spotifyImage },
+                                 { QStringLiteral("customImage"), customImage },
+                                 { QStringLiteral("customCover"), !customImage.isEmpty() } });
     }
     return out;
 }
 
 QVariantMap Library::spotifyPlaylist(const QString &id) const
 {
-    for (const QVariant &v : spotifyPlaylists())
-        if (v.toMap().value(QStringLiteral("id")).toString() == id)
-            return v.toMap();
-    return {};
+    const QVariantList one = spotifyPlaylistRows(id.isEmpty() ? QStringLiteral("-") : id);
+    return one.isEmpty() ? QVariantMap() : one.first().toMap();
 }
 
 QVariantList Library::spotifyTracks(const QString &playlistId) const
@@ -154,7 +174,8 @@ QVariantList Library::spotifyTracks(const QString &playlistId) const
     QVariantList out;
     QSqlQuery q(QSqlDatabase::database(m_connection));
     q.prepare(QStringLiteral("SELECT t.pos, t.track_id, t.title, t.artist, t.album, t.duration_ms, t.image, t.local_path, t.score, t.state, "
-                             "m.thumb FROM spotify_tracks t LEFT JOIN media m ON m.path = t.local_path "
+                             "m.thumb, l.path IS NOT NULL FROM spotify_tracks t LEFT JOIN media m ON m.path = t.local_path "
+                             "LEFT JOIN likes l ON l.path = t.local_path AND t.local_path <> '' "
                              "WHERE t.playlist_id = :id ORDER BY t.pos"));
     q.bindValue(QStringLiteral(":id"), playlistId);
     q.exec();
@@ -171,19 +192,45 @@ QVariantList Library::spotifyTracks(const QString &playlistId) const
             { QStringLiteral("url"), path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path) },
             { QStringLiteral("thumb"), thumb },
             { QStringLiteral("score"), q.value(8).toDouble() }, { QStringLiteral("state"), q.value(9).toString() },
-            { QStringLiteral("liked"), !path.isEmpty() && isLiked(path) } });
+            { QStringLiteral("liked"), q.value(11).toBool() } });
     }
     return out;
 }
 
-int Library::reconcileSpotify(const QString &playlistId)
+void Library::reconcileSpotify(const QString &playlistId)
 {
+    if (playlistId.isEmpty())
+        m_matchQueue = { QString() };                 // "all" covers anything already waiting
+    else if (!m_matchQueue.contains(playlistId) && !m_matchQueue.contains(QString()))
+        m_matchQueue.append(playlistId);
+    if (!m_matchThread)
+        startNextMatch();
+}
+
+double Library::matchProgress() const
+{
+    if (!m_matchThread || m_matchTotal <= 0 || !m_matchDone)
+        return 0;
+    return std::min(1.0, double(m_matchDone->load()) / m_matchTotal);
+}
+
+namespace {
+struct MatchRow { QString playlist; int pos; QString id, title, artist, album; qint64 duration; QString linked, rejected; };
+struct MatchOut { QString playlist; int pos; QString path, state; double score; };
+}
+
+void Library::startNextMatch()
+{
+    if (m_matchThread || m_matchQueue.isEmpty())
+        return;
+    const QString playlistId = m_matchQueue.takeFirst();
     QSqlDatabase db = QSqlDatabase::database(m_connection);
     QSqlQuery q(db);
 
-    // Every song in the library, with a title and artist even when untagged (from the file name).
-    QVector<MatchTrack> locals;
-    QSet<QString> localPaths;
+    // Snapshot on this thread: every song in the library (a title and artist even when untagged, from
+    // the file name), the manual decisions, and the rows to match.
+    auto locals = std::make_shared<QVector<MatchTrack>>();
+    auto localPaths = std::make_shared<QSet<QString>>();
     q.exec(QStringLiteral("SELECT path, name, title, artist, album_artist, album, duration_ms FROM media WHERE kind = 'audio'"));
     while (q.next()) {
         const QString path = q.value(0).toString(), name = q.value(1).toString();
@@ -194,19 +241,14 @@ int Library::reconcileSpotify(const QString &playlistId)
             artist = q.value(4).toString();
         if (artist.isEmpty())
             artist = TrackMatcher::artistFromFileName(name.isEmpty() ? path : name);
-        locals.append({ path, title, artist, q.value(5).toString(), q.value(6).toLongLong() });
-        localPaths.insert(path);
+        locals->append({ path, title, artist, q.value(5).toString(), q.value(6).toLongLong() });
+        localPaths->insert(path);
     }
-    const TrackMatcher matcher(locals);
-
-    // Manual decisions, by track.
     QHash<QString, QPair<QString, QString>> links;   // key → (linked path, rejected path)
     q.exec(QStringLiteral("SELECT track_key, local_path, rejected FROM spotify_links"));
     while (q.next())
         links.insert(q.value(0).toString(), { q.value(1).toString(), q.value(2).toString() });
-
-    struct Row { QString playlist; int pos; QString id, title, artist, album; qint64 duration; };
-    QVector<Row> rows;
+    auto rows = std::make_shared<QVector<MatchRow>>();
     if (playlistId.isEmpty()) {
         q.exec(QStringLiteral("SELECT playlist_id, pos, track_id, title, artist, album, duration_ms FROM spotify_tracks"));
     } else {
@@ -214,44 +256,97 @@ int Library::reconcileSpotify(const QString &playlistId)
         q.bindValue(QStringLiteral(":id"), playlistId);
         q.exec();
     }
-    while (q.next())
-        rows.append({ q.value(0).toString(), q.value(1).toInt(), q.value(2).toString(), q.value(3).toString(),
-                      q.value(4).toString(), q.value(5).toString(), q.value(6).toLongLong() });
-
-    int found = 0;
-    db.transaction();
-    QSqlQuery up(db);
-    up.prepare(QStringLiteral("UPDATE spotify_tracks SET local_path = :p, score = :s, state = :st WHERE playlist_id = :pl AND pos = :pos"));
-    for (const Row &r : std::as_const(rows)) {
+    while (q.next()) {
+        MatchRow r { q.value(0).toString(), q.value(1).toInt(), q.value(2).toString(), q.value(3).toString(),
+                     q.value(4).toString(), q.value(5).toString(), q.value(6).toLongLong(), {}, {} };
         const auto link = links.value(trackKey(r.id, r.title, r.artist));
-        QString path, state;
-        double score = 0;
-        if (!link.first.isEmpty() && (localPaths.contains(link.first) || QFileInfo::exists(link.first))) {
-            path = link.first;
-            state = QStringLiteral("linked");
-            score = 1;
-        } else {
-            const MatchResult m = matcher.best({ r.id, r.title, r.artist, r.album, r.duration });
-            path = m.key;
-            state = m.state;
-            score = m.score;
-            if (!path.isEmpty() && path == link.second) {   // "not this one"
-                path.clear();
-                state = QStringLiteral("missing");
+        r.linked = link.first;
+        r.rejected = link.second;
+        rows->append(r);
+    }
+
+    // Matching on a worker thread: pure computation on the snapshot, nothing shared but the counter.
+    auto out = std::make_shared<QVector<MatchOut>>();
+    m_matchDone = std::make_shared<std::atomic<int>>(0);
+    m_matchTotal = int(rows->size());
+    auto done = m_matchDone;
+    m_matchThread = QThread::create([locals, localPaths, rows, out, done] {
+        const TrackMatcher matcher(*locals);
+        out->reserve(rows->size());
+        for (const MatchRow &r : std::as_const(*rows)) {
+            MatchOut o { r.playlist, r.pos, {}, {}, 0 };
+            if (!r.linked.isEmpty() && (localPaths->contains(r.linked) || QFileInfo::exists(r.linked))) {
+                o.path = r.linked;
+                o.state = QStringLiteral("linked");
+                o.score = 1;
+            } else {
+                const MatchResult m = matcher.best({ r.id, r.title, r.artist, r.album, r.duration });
+                o.path = m.key;
+                o.state = m.state;
+                o.score = m.score;
+                if (!o.path.isEmpty() && o.path == r.rejected) {   // "not this one"
+                    o.path.clear();
+                    o.state = QStringLiteral("missing");
+                }
             }
+            out->append(o);
+            done->fetch_add(1);
         }
-        if (state == QLatin1String("found") || state == QLatin1String("linked"))
-            ++found;
-        up.bindValue(QStringLiteral(":p"), path.isNull() ? QString::fromLatin1("") : path);   // NOT NULL column
+    });
+    m_matchTick.setInterval(150);
+    connect(&m_matchTick, &QTimer::timeout, this, &Library::matchingChanged, Qt::UniqueConnection);
+    m_matchTick.start();
+    connect(m_matchThread, &QThread::finished, this, [this, out, playlistId] {
+        m_matchTick.stop();
+        m_matchThread->deleteLater();
+        m_matchThread = nullptr;
+        // Back on this thread: write the results. Rows replaced meanwhile (a new import) are matched again
+        // by that import's own request, so a stale write is harmless: it's overwritten right after.
+        QSqlDatabase db = QSqlDatabase::database(m_connection);
+        db.transaction();
+        QSqlQuery up(db);
+        up.prepare(QStringLiteral("UPDATE spotify_tracks SET local_path = :p, score = :s, state = :st WHERE playlist_id = :pl AND pos = :pos"));
+        int found = 0;
+        for (const MatchOut &o : std::as_const(*out)) {
+            if (o.state == QLatin1String("found") || o.state == QLatin1String("linked"))
+                ++found;
+            up.bindValue(QStringLiteral(":p"), o.path.isNull() ? QString::fromLatin1("") : o.path);   // NOT NULL column
+            up.bindValue(QStringLiteral(":s"), o.score);
+            up.bindValue(QStringLiteral(":st"), o.state);
+            up.bindValue(QStringLiteral(":pl"), o.playlist);
+            up.bindValue(QStringLiteral(":pos"), o.pos);
+            up.exec();
+        }
+        db.commit();
+        emit matchingChanged();
+        musicBump();
+        emit reconcileFinished(playlistId, found);
+        startNextMatch();
+    });
+    emit matchingChanged();
+    m_matchThread->start(QThread::LowPriority);
+}
+
+void Library::updateSpotifyRows(const QString &key, const QString &path, const QString &state, double score)
+{
+    // Every row of this track, in every playlist (by id, or by title and artist for Spotify local files).
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.exec(QStringLiteral("SELECT playlist_id, pos, track_id, title, artist FROM spotify_tracks"));
+    QVector<QPair<QString, int>> hits;
+    while (q.next())
+        if (trackKey(q.value(2).toString(), q.value(3).toString(), q.value(4).toString()) == key)
+            hits.append({ q.value(0).toString(), q.value(1).toInt() });
+    QSqlQuery up(QSqlDatabase::database(m_connection));
+    up.prepare(QStringLiteral("UPDATE spotify_tracks SET local_path = :p, score = :s, state = :st WHERE playlist_id = :pl AND pos = :pos"));
+    for (const auto &h : std::as_const(hits)) {
+        up.bindValue(QStringLiteral(":p"), path.isNull() ? QString::fromLatin1("") : path);
         up.bindValue(QStringLiteral(":s"), score);
         up.bindValue(QStringLiteral(":st"), state);
-        up.bindValue(QStringLiteral(":pl"), r.playlist);
-        up.bindValue(QStringLiteral(":pos"), r.pos);
+        up.bindValue(QStringLiteral(":pl"), h.first);
+        up.bindValue(QStringLiteral(":pos"), h.second);
         up.exec();
     }
-    db.commit();
     musicBump();
-    return found;
 }
 
 namespace {
@@ -280,7 +375,7 @@ void Library::linkSpotifyTrack(const QString &playlistId, int pos, const QString
     q.bindValue(QStringLiteral(":k"), trackKey(t.id, t.title, t.artist));
     q.bindValue(QStringLiteral(":p"), localPath);
     q.exec();
-    reconcileSpotify();   // the same track may be in several playlists
+    updateSpotifyRows(trackKey(t.id, t.title, t.artist), localPath, QStringLiteral("linked"), 1);   // in every playlist
 }
 
 void Library::confirmSpotifyMatch(const QString &playlistId, int pos)
@@ -301,7 +396,7 @@ void Library::rejectSpotifyMatch(const QString &playlistId, int pos)
     q.bindValue(QStringLiteral(":k"), trackKey(t.id, t.title, t.artist));
     q.bindValue(QStringLiteral(":r"), t.path);
     q.exec();
-    reconcileSpotify();
+    updateSpotifyRows(trackKey(t.id, t.title, t.artist), {}, QStringLiteral("missing"), 0);
 }
 
 void Library::removeSpotifyPlaylist(const QString &id)
@@ -314,6 +409,165 @@ void Library::removeSpotifyPlaylist(const QString &id)
     q.bindValue(QStringLiteral(":id"), id);
     q.exec();
     musicBump();
+}
+
+// ---- Your names, covers and order for playlists --------------------------------------------------
+
+namespace {
+// A picture you chose for a playlist is copied into the app's data, so it stays if the original moves.
+// Each choice gets its own file name (no stale picture in caches; choosing a picture that is already a
+// cover can't delete itself), and the previous cover file is removed afterwards. A web address (a
+// song's Spotify album art) is kept as it is.
+QString keepCover(const QString &imagePath, const QString &name, const QString &previous)
+{
+    if (imagePath.isEmpty())
+        return {};
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/covers");
+    const QString old = previous.startsWith(QLatin1String("file:")) ? QUrl(previous).toLocalFile() : QString();
+    if (imagePath.startsWith(QLatin1String("http"))) {
+        if (!old.isEmpty() && old.startsWith(dir))
+            QFile::remove(old);
+        return imagePath;
+    }
+    const QString source = imagePath.startsWith(QLatin1String("file:")) ? QUrl(imagePath).toLocalFile() : imagePath;
+    QDir().mkpath(dir);
+    QString suffix = QFileInfo(source).suffix().toLower();
+    if (suffix.isEmpty() || suffix == QLatin1String("img"))
+        suffix = QStringLiteral("jpg");
+    const QString target = dir + QLatin1Char('/') + name + QLatin1Char('-') + QString::number(QDateTime::currentMSecsSinceEpoch())
+                           + QLatin1Char('.') + suffix;
+    if (!QFile::copy(source, target))
+        return {};
+    if (!old.isEmpty() && old.startsWith(dir) && old != target)
+        QFile::remove(old);
+    return QUrl::fromLocalFile(target).toString();
+}
+}
+
+void Library::renameSpotifyPlaylist(const QString &id, const QString &name)
+{
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("UPDATE spotify_playlists SET custom_name = :n WHERE id = :id"));
+    q.bindValue(QStringLiteral(":n"), name.trimmed().isNull() ? QString::fromLatin1("") : name.trimmed());   // "" = Spotify's name again
+    q.bindValue(QStringLiteral(":id"), id);
+    q.exec();
+    musicBump();
+}
+
+void Library::setSpotifyPlaylistCover(const QString &id, const QString &imagePath)
+{
+    const QString previous = spotifyPlaylist(id).value(QStringLiteral("customImage")).toString();
+    const QString kept = keepCover(imagePath, QStringLiteral("spotify-") + id, previous);
+    if (imagePath.isEmpty() && previous.startsWith(QLatin1String("file:")))
+        QFile::remove(QUrl(previous).toLocalFile());   // back to Spotify's cover: drop the file
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("UPDATE spotify_playlists SET custom_image = :i WHERE id = :id"));
+    q.bindValue(QStringLiteral(":i"), kept.isNull() ? QString::fromLatin1("") : kept);   // "" = Spotify's cover again
+    q.bindValue(QStringLiteral(":id"), id);
+    q.exec();
+    musicBump();
+}
+
+void Library::moveSpotifyPlaylist(const QString &id, int to)
+{
+    QStringList order;
+    for (const QVariant &p : spotifyPlaylists())
+        order.append(p.toMap().value(QStringLiteral("id")).toString());
+    const qsizetype from = order.indexOf(id);
+    if (from < 0)
+        return;
+    order.move(from, std::clamp<qsizetype>(to, 0, order.size() - 1));
+    QSqlDatabase db = QSqlDatabase::database(m_connection);
+    db.transaction();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("UPDATE spotify_playlists SET pos = :p WHERE id = :id"));
+    for (int i = 0; i < order.size(); ++i) {
+        q.bindValue(QStringLiteral(":p"), i);
+        q.bindValue(QStringLiteral(":id"), order.at(i));
+        q.exec();
+    }
+    db.commit();
+    musicBump();
+}
+
+void Library::setPlaylistCover(int id, const QString &imagePath)
+{
+    QString previous;
+    for (const QVariant &p : playlists())
+        if (p.toMap().value(QStringLiteral("id")).toInt() == id)
+            previous = p.toMap().value(QStringLiteral("image")).toString();
+    const QString kept = keepCover(imagePath, QStringLiteral("playlist-") + QString::number(id), previous);
+    if (imagePath.isEmpty() && previous.startsWith(QLatin1String("file:")))
+        QFile::remove(QUrl(previous).toLocalFile());
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("UPDATE playlists SET image = :i WHERE id = :id"));
+    q.bindValue(QStringLiteral(":i"), kept.isNull() ? QString::fromLatin1("") : kept);
+    q.bindValue(QStringLiteral(":id"), id);
+    q.exec();
+    musicBump();
+}
+
+void Library::movePlaylist(int id, int to)
+{
+    QList<int> order;
+    for (const QVariant &p : playlists())
+        order.append(p.toMap().value(QStringLiteral("id")).toInt());
+    const qsizetype from = order.indexOf(id);
+    if (from < 0)
+        return;
+    order.move(from, std::clamp<qsizetype>(to, 0, order.size() - 1));
+    QSqlDatabase db = QSqlDatabase::database(m_connection);
+    db.transaction();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("UPDATE playlists SET pos = :p WHERE id = :id"));
+    for (int i = 0; i < order.size(); ++i) {
+        q.bindValue(QStringLiteral(":p"), i);
+        q.bindValue(QStringLiteral(":id"), order.at(i));
+        q.exec();
+    }
+    db.commit();
+    musicBump();
+}
+
+QVariantList Library::playlistArtChoices(const QString &spotifyId, int playlistId) const
+{
+    // Album pictures of the playlist's songs, each once (for "use a song's album art").
+    QStringList seen;
+    QVariantList out;
+    auto add = [&](const QString &url, const QString &label) {
+        if (url.isEmpty() || seen.contains(url) || out.size() >= 24)
+            return;
+        seen.append(url);
+        out.append(QVariantMap { { QStringLiteral("url"), url }, { QStringLiteral("label"), label } });
+    };
+    if (!spotifyId.isEmpty()) {
+        for (const QVariant &v : spotifyTracks(spotifyId)) {
+            const QVariantMap t = v.toMap();
+            add(t.value(QStringLiteral("image")).toString(), t.value(QStringLiteral("album")).toString());
+            const QString thumb = t.value(QStringLiteral("thumb")).toString();
+            if (!thumb.isEmpty())
+                add(QUrl::fromLocalFile(thumb).toString(), t.value(QStringLiteral("album")).toString());
+        }
+    } else if (playlistId >= 0) {
+        QSqlQuery q(QSqlDatabase::database(m_connection));
+        q.prepare(QStringLiteral("SELECT m.thumb, m.album FROM playlist_items i JOIN media m ON m.url = i.url "
+                                 "WHERE i.playlist_id = :id AND m.thumb NOT IN ('', '-') ORDER BY i.pos"));
+        q.bindValue(QStringLiteral(":id"), playlistId);
+        q.exec();
+        while (q.next())
+            add(QUrl::fromLocalFile(q.value(0).toString()).toString(), q.value(1).toString());
+    }
+    return out;
+}
+
+QString Library::spotifyArtFor(const QString &localPath) const
+{
+    if (localPath.isEmpty())
+        return {};
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("SELECT image FROM spotify_tracks WHERE local_path = :p AND image <> '' LIMIT 1"));
+    q.bindValue(QStringLiteral(":p"), localPath);
+    return q.exec() && q.next() ? q.value(0).toString() : QString();
 }
 
 QList<QUrl> Library::spotifyPlaylistUrls(const QString &playlistId) const
