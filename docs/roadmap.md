@@ -16,8 +16,8 @@ Effort is given in "rounds", each about the size of one phase so far.
 | **8** | **Music, Spotify-style:** playlists, artwork, album and artist pages, liked songs; **Spotify import** (Liked Songs, playlists) reconciled with local files; gaps in red with Play in Spotify / YouTube Music / choose a file / find in a store | §6 | 2 | ✅ 0.11 (real-account check by the owner pending) |
 | 9 | libVLC 4 engine: GPU video, recording, native thumbnails | §2, §3 | 2 | planned |
 | 10 | Flatpak (Flathub) and distribution packages | — | 1 | planned |
-| 11 | **Windows** (then macOS) | — | 2 (+1) | planned |
-| 12 | **Android** (phones, tablets; TV later) | §10 | 3–4 | planned |
+| 11 | **Windows** (then macOS) | — | 2 (+1) | started: build recipe 0.15 ([INSTALL_WINDOWS.md](../INSTALL_WINDOWS.md)), not yet built on Windows |
+| 12 | **Android** (phones, tablets; TV later) | §10 | 3–4 | started: first port 0.15 ([INSTALL_ANDROID.md](../INSTALL_ANDROID.md)), not yet built or run on a device |
 | 13 | **Web**: project site and VLCx Remote; in-browser player as research | — | 1–2 | planned |
 | later | Onboarding, layout editor, profiles; OpenSubtitles (opt-in) | §4, §10 | 2 | planned |
 
@@ -178,6 +178,15 @@ libVLC 4 (VLC 4.0) brings what libVLC 3 can't do:
 
 The code is already portable: Qt, standard C++, and the RV32 frame-callback renderer.
 
+**Done in 0.15** (see [INSTALL_WINDOWS.md](../INSTALL_WINDOWS.md)):
+- CMake finds libVLC through `VLC_SDK_DIR`; MSVC flags and the `ssize_t` gap are handled (`src/engine/LibVlc.h`).
+- D-Bus is optional (`VLCX_DBUS`); one window works through a local pipe.
+- The `.rc` file carries the icon and version details.
+- Capture uses DirectShow.
+- `tools/package-windows.ps1` builds, runs `windeployqt`, adds VLC's DLLs and plugins, and zips the folder.
+
+What's left is below.
+
 | Work | Detail |
 |---|---|
 | Build | CMake finds libVLC with `-DVLCX_LIBVLC_DIR=…` where there is no pkg-config. Fix GCC-only flags; `-Wall` becomes `/W4`. |
@@ -196,6 +205,17 @@ The code is already portable: Qt, standard C++, and the RV32 frame-callback rend
 ---
 
 ## Phase 12: Android
+
+**Done in 0.15** (see [INSTALL_ANDROID.md](../INSTALL_ANDROID.md)), with Qt for Android and the native `libvlc.so` from `libvlc-all` 3.7.x (`tools/fetch-libvlc-android.sh`):
+- the manifest: permissions, *Open with*, `singleTask`, adaptive icon;
+- libVLC loaded through Java first;
+- runtime media permissions;
+- `content://` files passed to libVLC as `fd://`;
+- folders from the system picker mapped to real paths;
+- OpenSL ES sound;
+- video through the existing CPU frame path, as a first step.
+
+Not done yet: the native video surface, MediaSession, touch layout and bottom sheets.
 
 **Recommended approach: Qt for Android + libVLC's C API.** This reuses VLCx's C++ engine layer, models and much of the QML, rather than rewriting in Kotlin. A Kotlin app on top of VLC-Android's `libvlc-all` would duplicate the official VLC for Android, so it's the fallback only.
 

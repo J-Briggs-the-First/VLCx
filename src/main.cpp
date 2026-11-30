@@ -3,14 +3,17 @@
 
 #include "dev/UiScript.h"
 #include "engine/VlcPlayer.h"
+#include "platform/AndroidSupport.h"
 #include "platform/SingleInstance.h"
 
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
+#if VLCX_HAVE_DBUS
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusReply>
+#endif
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -45,6 +48,12 @@ void messageHandler(QtMsgType type, const QMessageLogContext &context, const QSt
 // the answer for "info", and exits. Exit code 1 if no VLCx is running.
 static int remoteCommand(const QString &command, const QStringList &args)
 {
+#if !VLCX_HAVE_DBUS
+    Q_UNUSED(command)
+    Q_UNUSED(args)
+    std::fprintf(stderr, "vlcx: --remote needs the desktop bus (D-Bus), which only Linux has.\n");
+    return 1;
+#else
     QDBusConnection bus = QDBusConnection::sessionBus();
     const QString service = QStringLiteral("org.mpris.MediaPlayer2.vlcx");
     const QString path = QStringLiteral("/org/mpris/MediaPlayer2");
@@ -91,6 +100,7 @@ static int remoteCommand(const QString &command, const QStringList &args)
         return 1;
     }
     return 0;
+#endif
 }
 
 int main(int argc, char *argv[])
@@ -150,6 +160,7 @@ int main(int argc, char *argv[])
     QList<QUrl> urls;
     for (const QString &arg : parser.positionalArguments())
         urls.append(QUrl::fromUserInput(arg, QDir::currentPath(), QUrl::AssumeLocalFile));
+    urls += AndroidSupport::launchUrls();   // Android: the file another app opened VLCx with
 
     // One window: if VLCx is already open, it plays these and comes to the front; this process ends.
     // Checks and screenshots always run on their own.
@@ -162,6 +173,9 @@ int main(int argc, char *argv[])
     }
 
     g_previousHandler = qInstallMessageHandler(messageHandler);
+
+    // Android: libVLC loaded through Java first, and access to music and videos asked for.
+    AndroidSupport::prepare();
 
     // Declared before the engine so it outlives every QML object (VideoSurface detaches from it).
     VlcPlayer player;

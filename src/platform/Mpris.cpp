@@ -1,11 +1,13 @@
 #include "platform/Mpris.h"
 
 #include <QCoreApplication>
+#if VLCX_HAVE_DBUS
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusArgument>
+#endif
 
 #include <algorithm>
 
@@ -17,9 +19,11 @@ const QString kPlayer = QStringLiteral("org.mpris.MediaPlayer2.Player");
 Mpris::Mpris(QObject *parent)
     : QObject(parent)
 {
+#if VLCX_HAVE_DBUS
     new MprisRootAdaptor(this);
     new MprisPlayerAdaptor(this);
     new VlcxAdaptor(this);
+#endif
 }
 
 Mpris::~Mpris()
@@ -47,6 +51,9 @@ void Mpris::setExclusive(bool on)
 
 int Mpris::pauseOtherPlayers()
 {
+#if !VLCX_HAVE_DBUS
+    return 0;   // no desktop bus on this system (Windows, Android)
+#else
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected() || !bus.interface())
         return 0;
@@ -60,11 +67,15 @@ int Mpris::pauseOtherPlayers()
         ++asked;
     }
     return asked;
+#endif
 }
 
 // Another player's PropertiesChanged: if it started playing while VLCx plays, VLCx pauses.
 void Mpris::watchOtherPlayers(bool on)
 {
+#if !VLCX_HAVE_DBUS
+    Q_UNUSED(on)
+#else
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (on == m_watching || !bus.isConnected())
         return;
@@ -75,8 +86,10 @@ void Mpris::watchOtherPlayers(bool on)
     else
         m_watching = !bus.disconnect(QString(), QString::fromLatin1(kPath), props, QStringLiteral("PropertiesChanged"), this,
                                      SLOT(otherPlayerChanged(QDBusMessage)));
+#endif
 }
 
+#if VLCX_HAVE_DBUS
 void Mpris::otherPlayerChanged(const QDBusMessage &message)
 {
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -100,6 +113,7 @@ void Mpris::otherPlayerChanged(const QDBusMessage &message)
     m_player->pause();
     emit pausedForOtherPlayer(name);
 }
+#endif
 
 void Mpris::setPlayer(VlcPlayer *p)
 {
@@ -146,6 +160,7 @@ void Mpris::setFullscreen(bool on)
 
 void Mpris::registerService()
 {
+#if VLCX_HAVE_DBUS
     if (!m_service.isEmpty())
         return;
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -164,10 +179,12 @@ void Mpris::registerService()
     }
     m_service = name;
     emit registeredChanged();
+#endif
 }
 
 void Mpris::unregisterService()
 {
+#if VLCX_HAVE_DBUS
     if (m_service.isEmpty())
         return;
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -175,16 +192,22 @@ void Mpris::unregisterService()
     bus.unregisterObject(QString::fromLatin1(kPath));
     m_service.clear();
     emit registeredChanged();
+#endif
 }
 
 void Mpris::announce(const QString &interface, const QVariantMap &changed)
 {
+#if !VLCX_HAVE_DBUS
+    Q_UNUSED(interface)
+    Q_UNUSED(changed)
+#else
     if (m_service.isEmpty() || changed.isEmpty())
         return;
     QDBusMessage signal = QDBusMessage::createSignal(QString::fromLatin1(kPath), QStringLiteral("org.freedesktop.DBus.Properties"),
                                                      QStringLiteral("PropertiesChanged"));
     signal << interface << changed << QStringList();
     QDBusConnection::sessionBus().send(signal);
+#endif
 }
 
 void Mpris::connectPlayer()
@@ -242,15 +265,25 @@ void Mpris::setLoopStatus(const QString &s)
                                                                                                                    : QStringLiteral("off"));
 }
 
+// A D-Bus object path where there is a bus; plain text elsewhere (nothing reads it there).
+static QVariant trackId(const QString &path)
+{
+#if VLCX_HAVE_DBUS
+    return QVariant::fromValue(QDBusObjectPath(path));
+#else
+    return path;
+#endif
+}
+
 QVariantMap Mpris::metadata() const
 {
     QVariantMap out;
     if (!m_player || !m_player->hasMedia()) {
-        out.insert(QStringLiteral("mpris:trackid"), QVariant::fromValue(QDBusObjectPath("/org/mpris/MediaPlayer2/TrackList/NoTrack")));
+        out.insert(QStringLiteral("mpris:trackid"), trackId(QStringLiteral("/org/mpris/MediaPlayer2/TrackList/NoTrack")));
         return out;
     }
     const QVariantMap meta = m_player->metadata();
-    out.insert(QStringLiteral("mpris:trackid"), QVariant::fromValue(QDBusObjectPath(QStringLiteral("/org/vlcx/track/%1").arg(m_player->queueIndex()))));
+    out.insert(QStringLiteral("mpris:trackid"), trackId(QStringLiteral("/org/vlcx/track/%1").arg(m_player->queueIndex())));
     if (m_player->length() > 0)
         out.insert(QStringLiteral("mpris:length"), qlonglong(m_player->length()) * 1000);   // µs
     out.insert(QStringLiteral("xesam:title"), meta.value(QStringLiteral("title"), m_player->title()).toString());
@@ -293,6 +326,7 @@ QVariantMap Mpris::info() const
     return out;
 }
 
+#if VLCX_HAVE_DBUS
 // ---- org.mpris.MediaPlayer2 ---------------------------------------------------------------------
 
 MprisRootAdaptor::MprisRootAdaptor(Mpris *mpris) : QDBusAbstractAdaptor(mpris), m(mpris) {}
@@ -366,3 +400,4 @@ void VlcxAdaptor::Bookmark() { emit m->commandRequested(QStringLiteral("bookmark
 void VlcxAdaptor::ToggleFullscreen() { emit m->fullscreenRequested(!m->fullscreen()); }
 void VlcxAdaptor::Screenshot() { emit m->commandRequested(QStringLiteral("screenshot")); }
 QVariantMap VlcxAdaptor::Info() const { return m->info(); }
+#endif // VLCX_HAVE_DBUS

@@ -21,7 +21,8 @@
 #include <QTimer>
 #include <QVariantMap>
 
-#include <vlc/vlc.h>
+#include "engine/LibVlc.h"
+#include "platform/AndroidSupport.h"
 
 #include <algorithm>
 #include <array>
@@ -129,6 +130,9 @@ bool VlcPlayer::createEngine()
     for (const QString &arg : qEnvironmentVariable("VLCX_VLC_ARGS").split(QLatin1Char(' '), Qt::SkipEmptyParts))
         extraArgs.append(arg.toLocal8Bit());
     std::vector<const char *> args(kInstanceArgs.begin(), kInstanceArgs.end());
+#if defined(Q_OS_ANDROID)
+    args.push_back("--aout=opensles");   // needs no Java; the picture comes through VideoSurface as everywhere
+#endif
     for (const QByteArray &arg : extraArgs)
         args.push_back(arg.constData());
 
@@ -465,7 +469,7 @@ void VlcPlayer::playIndex(int index)
         cancelRestore();   // another item was chosen before the restored one started
 
     const QueueEntry &entry = m_queue.at(index);
-    const QByteArray mrl = entry.url.toEncoded();
+    const QByteArray mrl = AndroidSupport::mrl(entry.url);   // content:// → fd:// on Android; unchanged elsewhere
     libvlc_media_t *media = libvlc_media_new_location(m_instance, mrl.constData());
     if (!media) {
         setError(tr("Could not open \"%1\".").arg(entry.url.toDisplayString()));

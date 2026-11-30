@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import VLCx
 
-// Open capture device (brief §7): webcams and capture cards through Video4Linux.
+// Open capture device (brief §7): webcams and capture cards (Video4Linux on Linux, DirectShow on Windows).
 VDialog {
     id: root
 
@@ -17,8 +17,8 @@ VDialog {
     function go() {
         if (devices.length === 0) return
         const dev = devices[deviceBox.currentIndex]
-        // Sound comes from the default PulseAudio/PipeWire input when asked.
-        player.openWithOptions(dev.mrl, dev.name, withSound.checked ? [":input-slave=pulse://"] : [])
+        // Sound, when asked: Linux adds the default PulseAudio/PipeWire input; on Windows the camera brings its own.
+        player.openWithOptions(dev.mrl, dev.name, withSound.checked && dev.soundOption ? [dev.soundOption] : [])
         close()
     }
 

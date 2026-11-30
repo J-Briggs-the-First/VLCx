@@ -3,124 +3,206 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import VLCx
 
-// Audio has no picture, so the stage shows what is playing (brief §6: music "looks completely
-// different from a video, with a massive cover art"). Radio streams show their current song.
+// Audio has no picture, so the stage shows what is playing (brief §6). With a visualisation the scene
+// fills the screen and the song steps aside: a compact card at the lower left, just above the play bar,
+// with the cover and, spaced to its right, the title, artist, album and the rest. With none, the cover
+// stays in the middle.
+//
+// This item covers the whole stage below the top bar, down to the window's bottom edge, so the flames
+// burn behind the control bar and keep burning when it hides; `barHeight` keeps the card clear of it.
 Item {
     id: root
 
     required property VlcPlayer player
     signal backRequested()
-    // The scene behind the cover (Settings → Interface → Now-playing scene): "aurora" | "world" | "none".
+    // The scene (Settings → Interface → Visualisation): "aurora" | "flames" | "none" | "ext:<name>".
     property string scene: "aurora"
     property real level: 0               // the music's loudness now (Main: from the waveform)
-    property bool fire: false            // blue fire on the bottom bar
+    property real barHeight: 44          // the control bar's height, kept clear at the bottom
+    property Visualisations visualisations: null
     signal sceneChosen(string scene)
-    signal fireToggled(bool on)
-    readonly property bool world: scene === "world"
     readonly property var meta: player.metadata
     property string fallbackArt: ""      // e.g. Spotify's album picture for a file without its own
     readonly property string art: meta.artworkUrl ? meta.artworkUrl.toString() : fallbackArt
 
+    readonly property var extEntry: scene.startsWith("ext:") && visualisations && visualisations.revision >= 0
+                                    ? visualisations.find(scene) : ({})
+    readonly property bool hasScene: scene === "aurora" || scene === "flames" || !!extEntry.source
+    readonly property bool animate: visible && player.playing
+    readonly property bool extLoaded: extScene.status === Loader.Ready   // for checks
+    readonly property real usable: height - barHeight   // above the bar
+
+    // ---- Scenes -------------------------------------------------------------------------------------
     // Northern lights hanging below the top bar, moving with the music.
     Aurora {
         id: aurora
         objectName: "aurora"
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: parent.height * 0.92      // tall curtains, from just below the top bar
+        height: root.usable * 0.92
         visible: root.scene === "aurora"
-        running: root.visible && visible && root.player.playing
+        running: root.animate && visible
         level: root.level
     }
-    // Another world, across the whole screen.
-    OtherWorld {
-        id: otherWorld
-        objectName: "otherWorld"
+    // Blue flames from the bottom edge, smoke rising to the top.
+    BlueFlames {
+        id: flames
+        objectName: "flames"
         anchors.fill: parent
-        visible: root.world
-        running: root.visible && visible && root.player.playing
+        visible: root.scene === "flames"
+        running: root.animate && visible
         level: root.level
     }
-
-    // In the other world the cover steps aside: a smaller card in the lower left, so the scene fills the screen.
-    RowLayout {
-        id: card
-        anchors.centerIn: root.world ? undefined : parent
-        anchors.left: root.world ? parent.left : undefined
-        anchors.bottom: root.world ? parent.bottom : undefined
-        anchors.margins: root.world ? 32 : 0
-        width: root.world ? Math.min(parent.width - 64, 560) : Math.min(parent.width - 96, 900)
-        spacing: root.world ? 20 : 40
-
-        Rectangle {
-            id: cover
-            readonly property real side: root.world ? Math.min(root.height * 0.22, 160) : Math.min(root.height * 0.55, root.width * 0.38, 420)
-            Layout.preferredWidth: side
-            Layout.preferredHeight: side
-            radius: Theme.radiusLg
-            color: Theme.surface
-            clip: true
-            Image {
-                anchors.fill: parent
-                visible: root.art.length > 0
-                source: root.art
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                sourceSize.width: 840
-            }
-            Icon {
-                anchors.centerIn: parent
-                visible: root.art.length === 0
-                name: "music"
-                size: cover.side * 0.36
-                color: Theme.track
-                accentColor: Theme.track
-            }
+    // One from the visualisations folder (docs/visualisations.md).
+    Loader {
+        id: extScene
+        objectName: "extScene"
+        anchors.fill: parent
+        active: !!root.extEntry.source
+        source: active ? root.extEntry.source + "?v=" + root.visualisations.revision : ""
+        onStatusChanged: if (status === Loader.Error) console.info("VLCx: the visualisation " + root.scene + " could not be loaded")
+        // What it gets, if it declares these (docs/visualisations.md).
+        onLoaded: {
+            const v = item
+            if ("level" in v) v.level = Qt.binding(() => root.level)
+            if ("playing" in v) v.playing = Qt.binding(() => root.animate)
+            if ("title" in v) v.title = Qt.binding(() => root.meta.title || root.player.title)
+            if ("artist" in v) v.artist = Qt.binding(() => root.meta.artist || "")
+            if ("album" in v) v.album = Qt.binding(() => root.meta.album || "")
+            if ("art" in v) v.art = Qt.binding(() => root.art)
         }
+    }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Label {
-                Layout.fillWidth: true
-                text: root.meta.title || root.player.title
-                wrapMode: Text.WordWrap
-                maximumLineCount: 3
-                elide: Text.ElideRight
-                color: Theme.textStrong
-                font.pixelSize: 30
-                font.weight: Font.Medium
+    // ---- The song -----------------------------------------------------------------------------------
+    // Lower left, above the bar: a small card on a soft dark plate so it reads over any scene.
+    Rectangle {
+        id: plate
+        objectName: "nowPlayingCard"
+        visible: root.hasScene
+        opacity: visible ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        anchors { left: parent.left; bottom: parent.bottom; leftMargin: 28; bottomMargin: root.barHeight + 22 }
+        width: Math.min(cardRow.implicitWidth + 24, root.width - 56)
+        height: cardRow.implicitHeight + 24
+        radius: Theme.radiusLg
+        color: Qt.rgba(0, 0, 0, 0.42)
+        border.color: Qt.rgba(1, 1, 1, 0.06)
+
+        RowLayout {
+            id: cardRow
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter; leftMargin: 12 }
+            width: Math.min(implicitWidth, root.width - 80)
+            spacing: 16
+
+            CoverArt {
+                objectName: "cardCover"
+                // Small, so the scene has the screen: about a quarter of the centred cover.
+                side: Math.max(72, Math.min(root.usable * 0.15, root.width * 0.1, 112))
+                art: root.art
             }
-            Label {
-                Layout.fillWidth: true
-                visible: text.length > 0
-                text: [root.meta.artist, root.meta.album].filter(s => s).join("  —  ")
-                elide: Text.ElideRight
-                color: Theme.text
-                font.pixelSize: Theme.fontHeader + 2
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: !!root.meta.nowPlaying
-                text: "♪  " + (root.meta.nowPlaying || "")
-                elide: Text.ElideRight
-                color: Theme.accent
-                font.pixelSize: Theme.fontHeader
-            }
-            Label {
-                visible: text.length > 0
-                text: [root.meta.genre, root.meta.year].filter(s => s).join("  ·  ")
-                color: Theme.textMuted
-                font.pixelSize: Theme.fontBody
+            SongInfo {
+                Layout.preferredWidth: Math.min(implicitWidth, 420)
+                Layout.maximumWidth: 420
+                Layout.alignment: Qt.AlignVCenter
+                big: false
+                meta: root.meta
+                fallbackTitle: root.player.title
             }
         }
     }
 
-    // The visualisation: a menu to pick one, or none, and the blue fire on the bar.
+    // No visualisation: just the cover, in the middle.
+    RowLayout {
+        id: centred
+        visible: !root.hasScene
+        anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.top; verticalCenterOffset: root.usable / 2 }
+        width: Math.min(parent.width - 96, 900)
+        spacing: 40
+        CoverArt {
+            side: Math.min(root.usable * 0.55, root.width * 0.38, 420)
+            art: root.art
+        }
+        SongInfo {
+            Layout.fillWidth: true
+            big: true
+            meta: root.meta
+            fallbackTitle: root.player.title
+        }
+    }
+
+    component CoverArt: Rectangle {
+        id: cover
+        property real side: 160
+        property string art: ""
+        Layout.preferredWidth: side
+        Layout.preferredHeight: side
+        radius: side > 200 ? Theme.radiusLg : Theme.radiusMd
+        color: Theme.surface
+        clip: true
+        Image {
+            anchors.fill: parent
+            visible: cover.art.length > 0
+            source: cover.art
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            sourceSize.width: 840
+        }
+        Icon {
+            anchors.centerIn: parent
+            visible: cover.art.length === 0
+            name: "music"
+            size: cover.side * 0.36
+            color: Theme.track
+            accentColor: Theme.track
+        }
+    }
+
+    component SongInfo: ColumnLayout {
+        id: info
+        property bool big: true
+        property var meta: ({})
+        property string fallbackTitle: ""
+        spacing: big ? 8 : 5
+        Label {
+            Layout.fillWidth: true
+            text: info.meta.title || info.fallbackTitle
+            wrapMode: Text.WordWrap
+            maximumLineCount: info.big ? 3 : 2
+            elide: Text.ElideRight
+            color: Theme.textStrong
+            font.pixelSize: info.big ? 30 : 19
+            font.weight: Font.Medium
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: [info.meta.artist, info.meta.album].filter(s => s).join(info.big ? "  —  " : "  ·  ")
+            elide: Text.ElideRight
+            color: Theme.text
+            font.pixelSize: info.big ? Theme.fontHeader + 2 : Theme.fontBody + 1
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: !!info.meta.nowPlaying
+            text: "♪  " + (info.meta.nowPlaying || "")
+            elide: Text.ElideRight
+            color: Theme.accent
+            font.pixelSize: info.big ? Theme.fontHeader : Theme.fontBody
+        }
+        Label {
+            visible: text.length > 0
+            text: [info.meta.genre, info.meta.year].filter(s => s).join("  ·  ")
+            color: Theme.textMuted
+            font.pixelSize: Theme.fontBody
+        }
+    }
+
+    // ---- Choosing ------------------------------------------------------------------------------------
     VButton {
         id: sceneButton
         objectName: "sceneButton"
         anchors { right: parent.right; top: parent.top; margins: 16 }
-        text: "✦  " + ({ aurora: qsTr("Aurora"), world: qsTr("Another world"), none: qsTr("No visualisation") })[root.scene] + "   ▾"
+        text: "✦  " + (root.scene === "none" ? qsTr("No visualisation")
+                       : (root.visualisations && root.visualisations.revision >= 0 ? root.visualisations.find(root.scene).name : "") || qsTr("Aurora")) + "   ▾"
         ToolTip.visible: hovered && !sceneMenu.opened
         ToolTip.text: qsTr("Choose the visualisation")
         onClicked: sceneMenu.opened ? sceneMenu.close() : sceneMenu.popup(sceneButton, sceneButton.width - sceneMenu.width, sceneButton.height + 6)
@@ -128,12 +210,39 @@ Item {
     VMenu {
         id: sceneMenu
         objectName: "sceneMenu"
-        menuWidth: 250
-        VMenuItem { objectName: "sceneAurora"; text: qsTr("Aurora"); selected: root.scene === "aurora"; onTriggered: root.sceneChosen("aurora") }
-        VMenuItem { objectName: "sceneWorld"; text: qsTr("Another world"); selected: root.scene === "world"; onTriggered: root.sceneChosen("world") }
+        menuWidth: 260
+        // Aurora, Flames, then any from the visualisations folder.
+        Instantiator {
+            model: root.visualisations ? root.visualisations.list : []
+            delegate: VMenuItem {
+                required property var modelData
+                objectName: "scene_" + modelData.id
+                text: modelData.name
+                selected: root.scene === modelData.id
+                onTriggered: root.sceneChosen(modelData.id)
+            }
+            onObjectAdded: (index, object) => sceneMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => sceneMenu.removeItem(object)
+        }
         VMenuItem { objectName: "sceneNone"; text: qsTr("None, just the cover"); selected: root.scene === "none"; onTriggered: root.sceneChosen("none") }
         VMenuSeparator {}
-        VMenuItem { objectName: "sceneFire"; text: qsTr("Blue fire on the bar"); selected: root.fire; onTriggered: root.fireToggled(!root.fire) }
+        VMenuItem {
+            objectName: "sceneReload"
+            text: qsTr("Reload visualisations")
+            iconName: "sync"
+            onTriggered: {
+                extScene.active = false   // let go of the old copy before the cache is cleared
+                root.visualisations.reload()
+                extScene.active = Qt.binding(() => !!root.extEntry.source)
+            }
+        }
+        VMenuItem {
+            objectName: "sceneFolder"
+            text: qsTr("Open visualisations folder")
+            iconName: "open"
+            enabled: Qt.platform.os !== "android"   // there it's inside VLCx's private storage
+            onTriggered: root.visualisations.openFolder()
+        }
     }
 
     // The way back (Esc does the same).

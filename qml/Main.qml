@@ -375,16 +375,19 @@ ApplicationWindow {
 
         // Audio (no picture): cover art, title, artist (brief §6).
         NowPlaying {
-            anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: controlBar.top }
+            id: nowPlaying
+            objectName: "nowPlaying"
+            // Down to the window's edge, behind the control bar: the flames burn there even when it hides.
+            anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: parent.bottom }
+            barHeight: controlBar.height
             visible: !win.libraryOpen && win.player.hasMedia && !video.hasFrame && win.player.errorString.length === 0
             player: win.player
             onBackRequested: win.openLibrary("")
             fallbackArt: win.spotifyArt
             scene: win.scene
             level: win.musicLevel
-            fire: win.cfg.interface_blueFire === true
+            visualisations: visualisations
             onSceneChosen: (scene) => AppSettings.set("interface_scene", scene)
-            onFireToggled: (on) => AppSettings.set("interface_blueFire", on)
         }
         // Music playing while you browse: what's on, without leaving the library.
         NowPlayingStrip {
@@ -422,23 +425,11 @@ ApplicationWindow {
             onWheelTurned: (up) => win.wheelAction(up)
         }
 
-        // Blue fire along the bottom bar (Settings → Interface → Music), behind its controls.
-        BlueFire {
-            id: blueFire
-            objectName: "blueFire"
-            anchors { left: controlBar.left; right: controlBar.right; bottom: controlBar.bottom }
-            height: controlBar.height + 64
-            z: 4
-            visible: win.fireOn && controlBar.visible
-            running: visible && win.player.playing
-            level: win.musicLevel
-            opacity: controlBar.opacity * 0.9   // the bar's text stays readable over the flames
-        }
         ControlBar {
             id: controlBar
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            z: 5          // above the blue fire and the now-playing strip
-            seeThrough: win.fireOn
+            z: 5          // above the now-playing scene and strip
+            seeThrough: win.flamesShown   // the flames show through it
             player: win.player
             opacity: win.chromeVisible ? 1 : 0
             visible: opacity > 0
@@ -596,10 +587,12 @@ ApplicationWindow {
     Waveform {
         id: waveform
         source: win.player.currentUrl
-        enabled: win.waveOnBar || sidebar.timelineShown || (win.isAudio && (win.scene !== "none" || win.fireOn))
+        enabled: win.waveOnBar || sidebar.timelineShown || (win.isAudio && win.scene !== "none")
     }
+    // Visualisations: Aurora, Flames, and any from the visualisations folder (docs/visualisations.md).
+    Visualisations { id: visualisations }
     readonly property string scene: cfg.interface_scene || "aurora"
-    readonly property bool fireOn: cfg.interface_blueFire === true && isAudio
+    readonly property bool flamesShown: nowPlaying.visible && scene === "flames"
     // The music's loudness right now, for the aurora: the waveform at the playing position, read ~20
     // times a second (the position is estimated between libVLC's time reports, so it keeps up with the beat).
     property real musicLevel: 0
@@ -609,7 +602,7 @@ ApplicationWindow {
     Timer {
         interval: 50
         repeat: true
-        running: win.isAudio && win.player.playing && ((win.scene !== "none" && !win.libraryOpen) || win.fireOn)
+        running: win.isAudio && win.player.playing && win.scene !== "none" && nowPlaying.visible
         onTriggered: {
             const t = win.lastTimeMs + (Date.now() - win.lastTimeAt) * win.player.rate
             if (waveform.ready)

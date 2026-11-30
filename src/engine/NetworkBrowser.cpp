@@ -5,7 +5,7 @@
 #include <QMetaObject>
 #include <QVariantMap>
 
-#include <vlc/vlc.h>
+#include "engine/LibVlc.h"
 
 #include <array>
 

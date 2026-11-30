@@ -468,30 +468,50 @@ eval setLoop("off")
 eval closeLibrary()
 wait 2500
 expect !libraryOpen
+eval poke()
+wait 400
 shot 48-now-playing-aurora
-# The visualisation menu (top right): Aurora, Another world, None, and the blue fire on the bar
+# With a visualisation the song is a small card at the lower left, above the play bar
+expect scene === "aurora"
+expect nowPlaying.hasScene
+# The visualisation menu (top right): Aurora, Flames, None, then reloading and the folder
 click 1215 65
 wait 700
 shot 49-visualisation-menu
-# Another world: the scene fills the screen; the cover steps aside
+# Flames: blue flames and smoke from the bottom edge, behind a see-through bar
 click 1150 145
 wait 2500
-expect scene === "world"
-shot 50-now-playing-other-world
+expect scene === "flames"
+expect controlBar.seeThrough
+eval poke()
+wait 400
+expect controlBar.visible
+shot 50-now-playing-flames
+# …and they keep burning when the controls hide
+eval pointerActive = false
+wait 1200
+expect !controlBar.visible
+shot 51-flames-controls-hidden
+eval poke()
+wait 400
+# None: just the cover, in the middle
+eval AppSettings.set("interface_scene", "none")
+wait 600
+expect !nowPlaying.hasScene
+expect !controlBar.seeThrough
+# A visualisation from the visualisations folder (docs/visualisations.md), picked up by "Reload"
+eval visualisations.folders = ["${DEMO}/visualisations"]
+eval visualisations.reload()
+expect visualisations.find("ext:Starfield").name === "Star field"
+eval AppSettings.set("interface_scene", "ext:Starfield")
+wait 1500
+expect nowPlaying.extLoaded
+shot 52-now-playing-from-folder
 eval AppSettings.set("interface_scene", "aurora")
 key Esc
 wait 600
 expect libraryOpen
 # On the desktop bus: VLCx's media controls (MPRIS) answer, on the check's private bus
-# Blue fire along the bottom bar (an option), rising with the music
-eval AppSettings.set("interface_blueFire", true)
-wait 1500
-expect blueFire.visible
-expect blueFire.running
-shot 51-blue-fire-bar
-eval AppSettings.set("interface_blueFire", false)
-wait 300
-expect !blueFire.visible
 expect mpris.registered
 expect mpris.metadata().hasOwnProperty("xesam:title")
 # Playlist tiles: your own name (kept across syncs) and order
@@ -504,7 +524,7 @@ wait 900
 # Pointing at a tile's cover: a round ✎ in the middle changes the cover
 move 328 267
 wait 600
-shot 52-tile-change-cover
+shot 53-tile-change-cover
 click 328 267
 wait 700
 expect coverDialog.opened
@@ -513,7 +533,7 @@ wait 400
 expect !coverDialog.opened
 rclick 330 300
 wait 600
-shot 53-playlist-tile-menu
+shot 54-playlist-tile-menu
 key Esc
 wait 300
 # The cover dialog: the VLCx cover and Spotify's, side by side and independent
@@ -521,7 +541,7 @@ eval choosePlaylistCover({ kind: "spotify", id: "roadtrip", name: "Road Trip 202
 wait 700
 expect coverDialog.opened
 expect coverDialog.spotify
-shot 54-cover-dialog
+shot 55-cover-dialog
 key Esc
 wait 400
 expect !coverDialog.opened
@@ -532,13 +552,13 @@ wait 900
 expect library.browse("music:liked").length === 1
 eval libraryView.go("music:album:The Seek Bars\tNight Drive")
 wait 1500
-shot 55-music-album
+shot 56-music-album
 # The playlist page's big cover: pointing at it shows "Change cover" in the middle
 eval libraryView.go("music:spotify:roadtrip")
 wait 1200
 move 315 218
 wait 600
-shot 56-header-change-cover
+shot 57-header-change-cover
 click 315 218
 wait 700
 expect coverDialog.opened

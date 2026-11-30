@@ -13,7 +13,7 @@
 #include <QTransform>
 #include <QtMath>
 
-#include <vlc/vlc.h>
+#include "engine/LibVlc.h"
 
 #include <QDateTime>
 #include <QDir>

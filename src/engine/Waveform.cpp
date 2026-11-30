@@ -10,7 +10,7 @@
 #include <QVector>
 #include <QtEndian>
 
-#include <vlc/vlc.h>
+#include "engine/LibVlc.h"
 
 #include <algorithm>
 #include <array>

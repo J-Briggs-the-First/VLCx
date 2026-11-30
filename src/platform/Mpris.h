@@ -15,12 +15,17 @@
 //    playing it asks every other MPRIS player on the desktop (Spotify, a browser, …) to pause, and when
 //    another one starts playing, VLCx pauses. Two songs never play over each other.
 //
+// Linux only (VLCX_HAVE_DBUS, CMake option VLCX_DBUS). On Windows and Android the element still exists so
+// Main.qml is the same everywhere, but it does nothing: `registered` stays false.
+//
 // Created from QML (Main.qml) with the player; commands that need the window (fullscreen, raise,
 // screenshot, bookmark) are signals Main.qml answers.
 
+#if VLCX_HAVE_DBUS
 #include <QDBusAbstractAdaptor>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
+#endif
 #include <QObject>
 #include <QPointer>
 #include <QQmlParserStatus>
@@ -95,8 +100,10 @@ private:
     void announce(const QString &interface, const QVariantMap &changed);
     void connectPlayer();
     void watchOtherPlayers(bool on);
+#if VLCX_HAVE_DBUS
 private slots:
     void otherPlayerChanged(const QDBusMessage &message);
+#endif
 private:
 
     QPointer<VlcPlayer> m_player;
@@ -110,6 +117,7 @@ private:
     QVariantMap m_lastMeta;
 };
 
+#if VLCX_HAVE_DBUS
 // org.mpris.MediaPlayer2
 class MprisRootAdaptor : public QDBusAbstractAdaptor {
     Q_OBJECT
@@ -216,3 +224,4 @@ public slots:
 private:
     Mpris *m;
 };
+#endif // VLCX_HAVE_DBUS

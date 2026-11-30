@@ -31,6 +31,8 @@ DEMO="$WORK/demo"
 S01="$DEMO/Videos/Shows/The Wand/S01"
 
 echo "== Demo media"
+mkdir -p "$DEMO/visualisations"
+cp "$ROOT"/docs/visualisations/examples/* "$DEMO/visualisations/"   # an add-on visualisation (docs/visualisations.md)
 mkdir -p "$S01" "$DEMO/Videos/Shows/The Wand/S02" "$DEMO/Videos/Films" "$DEMO/Music/Juxtopposed" "$DEMO/Music/Night Drive"
 ff() { ffmpeg -loglevel error -y "$@"; }
 i=0
@@ -118,7 +120,7 @@ set +e
 FORMAT=png
 [ "$OUT" = "$ROOT/preview/screens" ] && FORMAT=jpg   # the committed gallery stays small
 "$APP" --ui-script "$ROOT/tools/ui-check.vxs" --ui-out "$OUT" --ui-demo "$DEMO" --ui-format "$FORMAT" 2>&1 \
-    | grep -E '^(ui-script|vlcx):'
+    | grep -E '^(ui-script|vlcx):|\.qml:'
 status=${PIPESTATUS[0]}
 set -e
 echo "== Screenshots in $OUT"

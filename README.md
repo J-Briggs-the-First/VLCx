@@ -28,7 +28,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.14.0: a complete Linux player that installs as an Ubuntu package, with music like a streaming app, Spotify import, desktop media controls and visuals that follow the music.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
+**v0.15.0: a complete Linux player that installs as an Ubuntu package, with music like a streaming app, Spotify import, desktop media controls and visuals that follow the music. Windows and Android builds have recipes, not yet tried on those systems.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -97,15 +97,19 @@ The redesign in brief:
   - **Desktop media controls (MPRIS):** media keys, the desktop's media panel, the lock screen and `playerctl`. `vlcx --remote play-pause|next|info|…` works from a terminal.
 - **Visuals and an Ubuntu package** (0.13):
   - **Aurora**, taller and livelier: curtains reach most of the screen, loud passages stretch and quicken them, and each beat sends a bright pulse running along them.
-  - **Another world** (now-playing screen → the visualisation menu, or Settings → Interface → *Visualisation*): a ringed planet and two moons over drifting alien ridges, glowing plants, rising spores and shooting stars on the beat.
-  - **Blue fire** along the bottom bar while music plays (Settings → Interface, off by default): gas-blue flames that rise with the music.
   - **Playlist covers:** point at a playlist's cover and press the round ✎ *Change cover* in its middle. Choose a picture or one of its songs' album art. **Your VLCx cover and Spotify's are kept apart:** syncing never overwrites yours, and yours is never sent to Spotify.
   - **`.deb` package:** `tools/package-deb.sh`, then `sudo apt install ./dist/vlcx_*.deb` ([INSTALL.md](INSTALL.md)).
 - **One at a time** (0.14):
   - **One player at a time:** when VLCx plays, Spotify and other players on the desktop pause; when one of them starts, VLCx pauses (Settings → General → Desktop). *Play in Spotify* and *YouTube Music* pause VLCx first.
   - **One window:** opening VLCx again, or opening a song with it, uses the window that's already open (`vlcx --new-instance` for a second one).
-  - **Visualisation menu** on the now-playing screen: Aurora, Another world or none, and the blue fire on the bar.
+  - **Visualisation menu** on the now-playing screen, with the current one ticked.
   - A slimmer **now-playing line** above the bar: a small cover, then title, artist and album.
+- **Flames, a visualisations folder, Windows and Android** (0.15):
+  - **Two visualisations: Aurora and Flames.** Flames are blue flames burning up from the bottom of the screen, with smoke curling from their tips and embers rising. They burn behind a see-through control bar and keep burning when it hides. *Another world* and the separate blue fire on the bar are gone; Flames replaces both.
+  - **The song steps aside:** with a visualisation, the cover (about a quarter of its old size), title, artist, album and genre sit in a small card at the lower left, just above the play bar.
+  - **Add your own visualisations** as QML files in a visualisations folder. *Reload visualisations* in the ✦ menu picks them up without a restart ([docs/visualisations.md](docs/visualisations.md)).
+  - **Windows** ([INSTALL_WINDOWS.md](INSTALL_WINDOWS.md)): `tools/package-windows.ps1` builds `vlcx.exe` with Visual Studio and gathers Qt and VLC beside it. Opening a second VLCx uses the open window, through a local pipe.
+  - **Android** ([INSTALL_ANDROID.md](INSTALL_ANDROID.md)): an `.apk` built with Qt for Android and VideoLAN's libVLC for Android. It asks for music and video access, accepts *Open with*, reads `content://` files, and scans folders picked in Android's picker.
 
 Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 
@@ -265,16 +269,17 @@ src/library/  Library (SQLite: folders, media, history, playlists, streams, pins
               grabs), SeekPreview (seek-bar pictures)
 src/models/   QueueModel, SubtitleCues (subtitle file timing for the timeline)
 src/music/    TrackMatcher (local file ↔ Spotify track), SpotifyAccount (PKCE sign-in, read-only import)
-src/visual/   Aurora (the now-playing northern lights)
-src/platform/ Mpris (D-Bus: MPRIS 2 and org.vlcx.VLCx)
+src/visual/   Aurora, BlueFlames (the built-in visualisations), Visualisations (built-ins + the visualisations folder)
+src/platform/ Mpris (D-Bus: MPRIS 2 and org.vlcx.VLCx), SingleInstance (one window), AndroidSupport
 src/util/     small pure helpers (unit-tested)
 qml/          Main.qml, Theme.qml (design tokens), Icons.qml, controls/, menus/, dialogs/, sidebar/, library/, queue/, settings/
 tests/        QtTest suites run by ctest
 guardrails/   the rules every change must follow
-docs/         redesign brief, roadmap (docs/roadmap.md) and design notes
+docs/         redesign brief, roadmap (docs/roadmap.md), visualisations.md (+ examples/) and design notes
 resources/    branding/: the VLCx cone (SVG, PNG sizes, .ico, .icns, favicons, Android) from tools/make-icons.py
-packaging/    linux/: desktop entry and AppStream metainfo
-tools/        install.sh, package-appimage.sh, make-icons.py, ui-check.sh (+ .vxs)
+packaging/    linux/: desktop entry and AppStream metainfo; windows/: icon and version; android/: manifest and icons
+tools/        install.sh, package-deb.sh, package-appimage.sh, package-windows.ps1, fetch-libvlc-android.sh,
+              make-icons.py, ui-check.sh (+ .vxs)
 changelog/    dated change logs
 assets/       Figma reference exports (CC BY 4.0), not shipped
 ```

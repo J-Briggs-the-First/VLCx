@@ -3,6 +3,7 @@
 #include "engine/Waveform.h"
 #include "library/SeekPreview.h"
 #include "library/Thumbnailer.h"
+#include "platform/AndroidSupport.h"
 
 #include <QCollator>
 #include <QCryptographicHash>
@@ -137,6 +138,11 @@ Library::~Library()
 {
     if (m_matchThread)            // a background match still running: let it finish (it touches no database)
         m_matchThread->wait();
+    if (m_scanThread) {           // a folder walk still running (quitting right after start): stop it first
+        m_scanCancel->store(true);
+        m_scanThread->wait();
+        delete m_scanThread;
+    }
     saveProgress(true);
     close();
 }
@@ -298,7 +304,8 @@ bool Library::empty() const
 
 bool Library::addRoot(const QUrl &folder, const QString &kind)
 {
-    const QString path = cleanFolder(folder.isLocalFile() ? folder.toLocalFile() : folder.toString());
+    // Android's folder picker answers with a content:// address; the library walks the real path.
+    const QString path = cleanFolder(AndroidSupport::folderPath(folder));
     if (!QFileInfo(path).isDir())
         return false;
     QSqlQuery q(QSqlDatabase::database(m_connection));
@@ -381,10 +388,11 @@ void Library::rescan()
 
     // Walk the folders off the GUI thread; write to the database back on it.
     auto found = std::make_shared<QVariantList>();
-    QThread *worker = QThread::create([rootPaths, found] {
+    auto cancel = m_scanCancel;
+    QThread *worker = QThread::create([rootPaths, found, cancel] {
         for (const QString &root : rootPaths) {
             QDirIterator it(root, QDir::Files | QDir::Readable, QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
-            while (it.hasNext() && found->size() < 200000) {
+            while (it.hasNext() && found->size() < 200000 && !cancel->load()) {
                 const QString path = it.next();
                 const QString kind = VlcPlayer::mediaKind(path);
                 if (kind.isEmpty())
@@ -399,7 +407,9 @@ void Library::rescan()
             }
         }
     });
+    m_scanThread = worker;
     connect(worker, &QThread::finished, this, [this, worker, found, rootPaths] {
+        m_scanThread = nullptr;
         worker->deleteLater();
         applyScan(*found, rootPaths);
         // Watch the roots and every folder that holds media (and the folders between).

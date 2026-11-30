@@ -240,6 +240,8 @@ private:
     void startNextMatch();
     void updateSpotifyRows(const QString &trackKey, const QString &path, const QString &state, double score);
     class QThread *m_matchThread = nullptr;
+    QPointer<class QThread> m_scanThread;           // the folder walk (Library.cpp, rescan)
+    std::shared_ptr<std::atomic<bool>> m_scanCancel = std::make_shared<std::atomic<bool>>(false);
     QStringList m_matchQueue;              // playlist ids waiting ("" = all)
     std::shared_ptr<std::atomic<int>> m_matchDone;
     int m_matchTotal = 0;

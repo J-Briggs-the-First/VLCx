@@ -8,7 +8,9 @@ VLCx installs as an ordinary desktop app. It gets an entry in your applications 
 | **Ubuntu 24.04+, Debian 13+** | [Install from source for your user](#1-install-on-ubuntu-or-debian) with `tools/install.sh` | ✅ tested |
 | Fedora, Arch, openSUSE | [Same steps, other package names](#other-linux-distributions) | ⚠️ untested |
 | Any recent Linux, no install | [Portable AppImage](#portable-appimage) you build once | ⚠️ recipe ready, not built here yet |
-| Flatpak, Windows, macOS, Android, web | Not yet; see the [roadmap](docs/roadmap.md) | 🗓️ planned |
+| **Windows 10/11** | [Build with Visual Studio](INSTALL_WINDOWS.md): `tools/package-windows.ps1` | ⚠️ recipe ready, not built on Windows yet |
+| **Android 8+** | [Build an .apk with Qt for Android](INSTALL_ANDROID.md) | ⚠️ first port, not built or run on a device yet |
+| Flatpak, macOS, web | Not yet; see the [roadmap](docs/roadmap.md) | 🗓️ planned |
 
 ---
 
