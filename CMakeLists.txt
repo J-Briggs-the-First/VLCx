@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(VLCx
-    VERSION 0.13.0
+    VERSION 0.14.0
     DESCRIPTION "A modern interface for the VLC engine"
     LANGUAGES CXX)
 
@@ -52,6 +52,7 @@ qt_add_qml_module(vlcx
         src/visual/BlueFire.h src/visual/BlueFire.cpp
         src/visual/OtherWorld.h src/visual/OtherWorld.cpp
         src/platform/Mpris.h src/platform/Mpris.cpp
+        src/platform/SingleInstance.h src/platform/SingleInstance.cpp
         src/util/TimeFormat.h
     QML_FILES
         qml/Main.qml
@@ -115,6 +116,7 @@ qt_add_qml_module(vlcx
         qml/library/LibraryView.qml
         qml/library/MusicHeader.qml
         qml/library/MusicPlaylistsPage.qml
+        qml/library/CoverEditOverlay.qml
         qml/library/SpotifyPlaylistPage.qml
         qml/music/SpotifyDialog.qml
         qml/library/FolderPanel.qml

@@ -13,7 +13,9 @@ Item {
     // The scene behind the cover (Settings → Interface → Now-playing scene): "aurora" | "world" | "none".
     property string scene: "aurora"
     property real level: 0               // the music's loudness now (Main: from the waveform)
-    signal sceneCycled()
+    property bool fire: false            // blue fire on the bottom bar
+    signal sceneChosen(string scene)
+    signal fireToggled(bool on)
     readonly property bool world: scene === "world"
     readonly property var meta: player.metadata
     property string fallbackArt: ""      // e.g. Spotify's album picture for a file without its own
@@ -113,13 +115,25 @@ Item {
         }
     }
 
-    VButton {   // the scene: aurora → another world → just the cover
+    // The visualisation: a menu to pick one, or none, and the blue fire on the bar.
+    VButton {
+        id: sceneButton
         objectName: "sceneButton"
         anchors { right: parent.right; top: parent.top; margins: 16 }
-        text: "✦  " + ({ aurora: qsTr("Aurora"), world: qsTr("Another world"), none: qsTr("Cover only") })[root.scene]
-        ToolTip.visible: hovered
-        ToolTip.text: qsTr("Change the scene (Settings → Interface → Now-playing scene)")
-        onClicked: root.sceneCycled()
+        text: "✦  " + ({ aurora: qsTr("Aurora"), world: qsTr("Another world"), none: qsTr("No visualisation") })[root.scene] + "   ▾"
+        ToolTip.visible: hovered && !sceneMenu.opened
+        ToolTip.text: qsTr("Choose the visualisation")
+        onClicked: sceneMenu.opened ? sceneMenu.close() : sceneMenu.popup(sceneButton, sceneButton.width - sceneMenu.width, sceneButton.height + 6)
+    }
+    VMenu {
+        id: sceneMenu
+        objectName: "sceneMenu"
+        menuWidth: 250
+        VMenuItem { objectName: "sceneAurora"; text: qsTr("Aurora"); selected: root.scene === "aurora"; onTriggered: root.sceneChosen("aurora") }
+        VMenuItem { objectName: "sceneWorld"; text: qsTr("Another world"); selected: root.scene === "world"; onTriggered: root.sceneChosen("world") }
+        VMenuItem { objectName: "sceneNone"; text: qsTr("None, just the cover"); selected: root.scene === "none"; onTriggered: root.sceneChosen("none") }
+        VMenuSeparator {}
+        VMenuItem { objectName: "sceneFire"; text: qsTr("Blue fire on the bar"); selected: root.fire; onTriggered: root.fireToggled(!root.fire) }
     }
 
     // The way back (Esc does the same).

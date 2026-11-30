@@ -81,6 +81,7 @@ This checks the packages (and prints the `apt-get` line for any that are missing
 - **Menu:** search for "VLCx". The entry also has *Open the library* in its right-click menu.
 - **Terminal:** `vlcx`, or `vlcx film.mkv` to play a file (several files form a queue; links work too: `vlcx https://…/stream.m3u8`).
 - **File manager:** right-click a video or song → *Open with* → VLCx.
+- **Already open?** Opening VLCx again, or opening a file with it, goes to the window that's already open (`vlcx --new-instance` starts a second one).
 
 To make VLCx the default player for common formats:
 

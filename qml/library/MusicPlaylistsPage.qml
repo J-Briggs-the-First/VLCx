@@ -228,14 +228,11 @@ Flickable {
                     size: 56
                     color: tile.liked ? Theme.accent : Theme.textMuted
                 }
-                IconButton {   // ✎ on hover: the cover dialog
+                CoverEditOverlay {   // ✎ in the middle on hover: the cover dialog
                     objectName: "tileEditCover"
-                    anchors { right: parent.right; bottom: parent.bottom; margins: 6 }
-                    visible: tile.hovered
-                    iconName: "edit"
-                    tip: qsTr("Edit cover")
+                    compact: true
+                    shown: tile.hovered
                     onClicked: tile.coverRequested()
-                    background: Rectangle { radius: Theme.radiusSm; color: "#CC000000" }
                 }
             }
             Label {

@@ -1,8 +1,8 @@
-# VLCx: progress preview (v0.13.0)
+# VLCx: progress preview (v0.14.0)
 
 These screenshots were taken from the real app by [`tools/ui-check.sh`](../tools/ui-check.sh). The script builds a demo library (a show with eight episodes, a film, two music albums and a clip with two audio and two subtitle tracks), then drives VLCx on a virtual X11 display with real keyboard and mouse input: clicks, right-clicks, hover, drags and hotkeys. It checks the app's state after each step and saves a screenshot.
 
-**Result: 124 of 124 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
+**Result: 129 of 129 checks pass, with no QML warnings** (X11 through Xvfb, rendering through Mesa).
 
 To run it yourself:
 
@@ -36,7 +36,7 @@ The script never touches your own settings, library or speakers. The design refe
 | Install (outside the check) | `tools/install.sh --prefix <scratch>` installs the binary, menu entry, icons and metainfo; the installed `vlcx` runs on its own; `--uninstall` removes it all. |
 | Music and Spotify | Against a stand-in Spotify server (`tools/fake-spotify.py`, nothing reaches the real one): Music → Playlists → Import from Spotify, paste a Client ID, **Connect** (sign-in with a PKCE check), choose Liked Songs and Road Trip, **Import**. Liked Songs: 4 found, 1 missing. Road Trip: 3 found, 1 to check (a live version), 1 missing (in red, with Spotify, YouTube Music, choose-a-file and store buttons). Confirming the likely match and pressing **Play** queues the 4 songs you have, in Spotify's order. A ♥ adds a song to Liked, and the album page shows its cover, details, Play and Shuffle. |
 | Music stays in the library | Playing a rebuilt playlist keeps the library open with a now-playing strip. Shuffle and repeat (playlist, album, song) are beside the play button. The full screen shows the aurora, and Esc goes back. The desktop's media controls (MPRIS) answer on the check's private D-Bus. Playlist tiles rename and reorder. |
-| Visuals and covers | The scene switches to *Another world*. Turning on the blue fire shows flames along the bottom bar while a song plays, and turning it off removes them. *Edit cover* on a Spotify playlist opens the cover dialog with the VLCx cover and Spotify's side by side; Esc closes it. |
+| Visuals and covers | Turning on the blue fire shows flames along the bottom bar while a song plays, and turning it off removes them. The visualisation menu switches to *Another world*. Pointing at a playlist tile's cover, or the playlist page's big cover, shows *Change cover* in the middle, and clicking it opens the cover dialog with the VLCx cover and Spotify's side by side; Esc closes it. |
 | Title bar | The top bar is the window's title bar, with minimise, maximise, fullscreen and close (close turns red on hover). Not checkable on the virtual display: moving and maximising need a window manager, so try them on a real desktop. |
 | Folder queue | Opening one episode queues the rest of its season folder (same kind, natural order), so Previous and Next work straight away. |
 | Shortcuts | F1 opens the Keyboard shortcuts dialog. *Find by key* with M shows just Mute. Searching "mute", clicking Mute's row and pressing U remaps it, and the Changed group shows 1. Pressing S (used by Stop) shows the conflict bar instead of taking it. After closing the dialog, **U mutes** and the menus show U; resetting brings back M. |
@@ -140,17 +140,18 @@ Plans and "done when" for each: [docs/roadmap.md](../docs/roadmap.md).
 |---|---|
 | ![Playlists](screens/42-music-playlists.jpg) **Music → Playlists** before importing | ![Connect](screens/43-spotify-connect.jpg) **Connect:** what is read, and Spotify's one-time app setup |
 | ![Choose](screens/44-spotify-choose.jpg) **Choose** Liked Songs and playlists | ![Imported](screens/45-spotify-imported.jpg) **Imported:** found, to check, missing |
-| ![Gaps](screens/46-spotify-playlist-gaps.jpg) **A rebuilt playlist:** the missing song in red with its buttons; a likely match to confirm | ![Album](screens/53-music-album.jpg) **Album page:** cover, details, Play and Shuffle; ♥ on songs |
+| ![Gaps](screens/46-spotify-playlist-gaps.jpg) **A rebuilt playlist:** the missing song in red with its buttons; a likely match to confirm | ![Album](screens/55-music-album.jpg) **Album page:** cover, details, Play and Shuffle; ♥ on songs |
 
 ### Music, round two
 
 | | |
 |---|---|
-| ![Strip](screens/47-music-keeps-library.jpg) **Music keeps you in the library:** the now-playing strip, and shuffle and repeat beside the play button | ![Aurora](screens/48-now-playing-aurora.jpg) **Now playing** with the aurora; Esc or "‹ Back to library" goes back |
-| ![Tile menu](screens/51-playlist-tile-menu.jpg) **Playlist tiles:** rename, change the cover, reorder | ![Cover dialog](screens/52-cover-dialog.jpg) **Edit cover:** your VLCx cover and Spotify's, kept apart; a picture or a song's album art |
+| ![Strip](screens/47-music-keeps-library.jpg) **Music keeps you in the library:** the slim now-playing line, and shuffle and repeat beside the play button | ![Aurora](screens/48-now-playing-aurora.jpg) **Now playing** with the aurora; Esc or "‹ Back to library" goes back |
+| ![Tile menu](screens/53-playlist-tile-menu.jpg) **Playlist tiles:** rename, change the cover, reorder | ![Cover dialog](screens/54-cover-dialog.jpg) **The cover dialog:** your VLCx cover and Spotify's, kept apart; a picture or a song's album art |
 
 ### Visuals
 
 | | |
 |---|---|
-| ![Another world](screens/49-now-playing-other-world.jpg) **Another world:** the ringed planet, alien ridges, glowing plants and spores; the cover moves aside | ![Blue fire](screens/50-blue-fire-bar.jpg) **Blue fire** along the bottom bar while music plays (off by default) |
+| ![Menu](screens/49-visualisation-menu.jpg) **The visualisation menu:** Aurora, Another world or none, and the blue fire | ![Another world](screens/50-now-playing-other-world.jpg) **Another world:** the ringed planet, alien ridges, glowing plants and spores; the cover moves aside |
+| ![Blue fire](screens/51-blue-fire-bar.jpg) **Blue fire** along the bottom bar while music plays (off by default) | ![Change cover](screens/56-header-change-cover.jpg) **Change cover:** point at a playlist's cover; the round ✎ is in the middle (tiles too: [52](screens/52-tile-change-cover.jpg)) |

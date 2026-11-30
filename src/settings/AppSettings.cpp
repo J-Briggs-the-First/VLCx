@@ -67,6 +67,8 @@ const QList<QVariantMap> &schema()
                       { "resume", tr("Open what I watched last, paused") } });
         l << entry("general_mpris", "general", "Desktop", tr("Media keys and desktop controls"),
                    tr("Shows VLCx in your desktop's media controls (the panel, lock screen, headset buttons, media keys) through MPRIS, and lets other programs and `vlcx --remote` control it. Only on this computer."), "bool", true);
+        l << entry("general_onePlayer", "general", "Desktop", tr("One player at a time"),
+                   tr("When VLCx starts playing, other players on this computer (Spotify, a browser, …) pause; when one of them starts, VLCx pauses. Two songs never play over each other."), "bool", true);
         l << entry("general_rememberWindow", "general", "Startup", tr("Remember the window size and position"),
                    tr("Reopen the window where you left it."), "bool", true, false, "start");
         l << entry("general_log", "general", "Diagnostics", tr("Save a log"),
@@ -87,9 +89,9 @@ const QList<QVariantMap> &schema()
         l << choice(entry("interface_waveform", "interface", "Seek bar", tr("Show the sound on the seek bar"),
                           tr("Draws how loud each moment is, so quiet and loud parts are easy to find. The sound is read once in the background and remembered."), "choice", "off"),
                     { { "off", tr("Never") }, { "music", tr("For music") }, { "always", tr("For everything") } });
-        l << choice(entry("interface_scene", "interface", "Music", tr("Now-playing scene"),
+        l << choice(entry("interface_scene", "interface", "Music", tr("Visualisation"),
                           tr("What fills the now-playing screen while music plays, moving with the music: northern lights hanging below the top bar, or another world (an alien sky, a ringed planet, drifting lights) across the whole screen."), "choice", "aurora"),
-                    { { "aurora", tr("Aurora") }, { "world", tr("Another world") }, { "none", tr("Just the cover") } });
+                    { { "aurora", tr("Aurora") }, { "world", tr("Another world") }, { "none", tr("None, just the cover") } });
         l << entry("interface_blueFire", "interface", "Music", tr("Blue fire on the bottom bar"),
                    tr("Blue gas flames burn along the bottom bar while music plays, rising with the music. The bar turns see-through so they show behind the controls."), "bool", false);
         l << entry("interface_osd", "interface", "On-screen messages", tr("Show on-screen messages"),
@@ -279,7 +281,7 @@ void AppSettings::load()
             v = e.value(QStringLiteral("default"));
         m_values.insert(key, v);
     }
-    // 0.12's "Aurora while music plays" switch became the now-playing scene: keep "off" as "Cover only".
+    // 0.12's "Aurora while music plays" switch became the now-playing scene: keep "off" as "none".
     if (!store->contains(QStringLiteral("settings/interface_scene"))
         && store->value(QStringLiteral("settings/interface_aurora")).toString() == QLatin1String("false"))
         m_values.insert(QStringLiteral("interface_scene"), QStringLiteral("none"));

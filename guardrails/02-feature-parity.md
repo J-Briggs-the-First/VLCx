@@ -21,7 +21,8 @@ Status values: `done`, `partial`, `planned`, `n/a` (with reason).
 | Playback speed, faster/slower | Sidebar → Playback (slider and presets); right-click → Playback → Speed; `+` `-` `=` | §5 | done |
 | Frame by frame (E) | Hotkey, right-click → Playback | §3 | planned |
 | Loop / random | Repeat off / playlist / **album** / song and a true shuffle (every item once): bar buttons for music, queue panel, right-click → Playlist, sidebar; L / R | §6 | done (album repeat and Fisher-Yates shuffle 0.12.0) |
-| Audio visualisations | Now-playing scenes: Aurora, Another world, Cover only; Blue fire on the bottom bar (off by default). Follow loudness and beats from the waveform analysis | — | done (0.13.0); VLC's spectrum/goom/projectM visualisers are not offered |
+| Audio visualisations | Visualisation menu on the now-playing screen: Aurora, Another world, none; Blue fire on the bottom bar (off by default). Follow loudness and beats from the waveform analysis | — | done (0.13.0); VLC's spectrum/goom/projectM visualisers are not offered |
+| One instance (VLC: "Allow only one instance") | Always one window: a second launch or *Open with* hands its files to it (`org.vlcx.VLCx`); `--new-instance` for another. Plus *One player at a time* with other desktop players (Settings → General → Desktop) | — | done (0.14.0) |
 | D-Bus / MPRIS control, remote | MPRIS 2 (media keys, desktop media panel, lock screen, `playerctl`) and `org.vlcx.VLCx`; `vlcx --remote <command>` | — | done (0.12.0) |
 | A→B loop | Sidebar → Playback → Repeat | §5 | done |
 | Reverse playback | Sidebar → Playback (shown disabled) | §5 | blocked: libVLC 3 cannot play most formats backwards |

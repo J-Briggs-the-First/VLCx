@@ -382,7 +382,9 @@ ApplicationWindow {
             fallbackArt: win.spotifyArt
             scene: win.scene
             level: win.musicLevel
-            onSceneCycled: AppSettings.set("interface_scene", ({ aurora: "world", world: "none", none: "aurora" })[win.scene])
+            fire: win.cfg.interface_blueFire === true
+            onSceneChosen: (scene) => AppSettings.set("interface_scene", scene)
+            onFireToggled: (on) => AppSettings.set("interface_blueFire", on)
         }
         // Music playing while you browse: what's on, without leaving the library.
         NowPlayingStrip {
@@ -458,7 +460,7 @@ ApplicationWindow {
 
         ResumePrompt {
             id: resumePrompt
-            anchors { left: parent.left; bottom: controlBar.top; leftMargin: 12; bottomMargin: 10 }
+            anchors { left: parent.left; bottom: nowStrip.visible ? nowStrip.top : controlBar.top; leftMargin: 12; bottomMargin: 10 }
             z: 5
             onResume: win.player.jump(position - win.player.time)
         }
@@ -567,6 +569,8 @@ ApplicationWindow {
         id: mpris
         player: win.player
         enabled: win.cfg.general_mpris !== false
+        exclusive: win.cfg.general_onePlayer !== false
+        onPausedForOtherPlayer: (name) => win.act(qsTr("Paused: %1 started playing").arg(name.charAt(0).toUpperCase() + name.slice(1)), "")
         fullscreen: win.fullscreen
         artUrl: win.spotifyArt
         onRaiseRequested: { win.show(); win.raise(); win.requestActivate() }

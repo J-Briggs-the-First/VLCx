@@ -28,7 +28,7 @@ The redesign in brief:
 
 ## Status
 
-**v0.13.0: a complete Linux player that installs as an Ubuntu package, with music like a streaming app, Spotify import, desktop media controls and visuals that follow the music.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
+**v0.14.0: a complete Linux player that installs as an Ubuntu package, with music like a streaming app, Spotify import, desktop media controls and visuals that follow the music.** See the [progress preview](preview/README.md) for screenshots and what has been checked. It does:
 
 - Open from the command line, by drag-and-drop, or with Ctrl+O. Several files form a simple queue (N/P).
 - Play, pause, stop, seek, jump, volume and mute, with VLC's default hotkeys.
@@ -97,10 +97,15 @@ The redesign in brief:
   - **Desktop media controls (MPRIS):** media keys, the desktop's media panel, the lock screen and `playerctl`. `vlcx --remote play-pause|next|info|…` works from a terminal.
 - **Visuals and an Ubuntu package** (0.13):
   - **Aurora**, taller and livelier: curtains reach most of the screen, loud passages stretch and quicken them, and each beat sends a bright pulse running along them.
-  - **Another world** (now-playing screen → the scene button, or Settings → Interface → *Now-playing scene*): a ringed planet and two moons over drifting alien ridges, glowing plants, rising spores and shooting stars on the beat.
+  - **Another world** (now-playing screen → the visualisation menu, or Settings → Interface → *Visualisation*): a ringed planet and two moons over drifting alien ridges, glowing plants, rising spores and shooting stars on the beat.
   - **Blue fire** along the bottom bar while music plays (Settings → Interface, off by default): gas-blue flames that rise with the music.
-  - **Playlist covers:** point at a playlist's cover and press *Edit cover*. Choose a picture or one of its songs' album art. **Your VLCx cover and Spotify's are kept apart:** syncing never overwrites yours, and yours is never sent to Spotify.
+  - **Playlist covers:** point at a playlist's cover and press the round ✎ *Change cover* in its middle. Choose a picture or one of its songs' album art. **Your VLCx cover and Spotify's are kept apart:** syncing never overwrites yours, and yours is never sent to Spotify.
   - **`.deb` package:** `tools/package-deb.sh`, then `sudo apt install ./dist/vlcx_*.deb` ([INSTALL.md](INSTALL.md)).
+- **One at a time** (0.14):
+  - **One player at a time:** when VLCx plays, Spotify and other players on the desktop pause; when one of them starts, VLCx pauses (Settings → General → Desktop). *Play in Spotify* and *YouTube Music* pause VLCx first.
+  - **One window:** opening VLCx again, or opening a song with it, uses the window that's already open (`vlcx --new-instance` for a second one).
+  - **Visualisation menu** on the now-playing screen: Aurora, Another world or none, and the blue fire on the bar.
+  - A slimmer **now-playing line** above the bar: a small cover, then title, artist and album.
 
 Recording needs libVLC 4. To play Windows (SMB) shares, also install `vlc-plugin-samba`.
 

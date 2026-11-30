@@ -68,18 +68,12 @@ Item {
                     size: 64
                     color: root.playlistId === "liked" ? Theme.accent : Theme.textMuted
                 }
-                // ✎ on hover: change the VLCx cover (Spotify's stays as it is).
+                // ✎ on hover, in the middle: change the VLCx cover (Spotify's stays as it is).
                 HoverHandler { id: coverHover }
-                Rectangle {
-                    anchors.fill: parent
-                    visible: coverHover.hovered
-                    color: "#88000000"
-                }
-                VButton {
-                    objectName: "editCoverButton"
-                    anchors.centerIn: parent
-                    visible: coverHover.hovered
-                    text: qsTr("✎  Edit cover")
+                CoverEditOverlay {
+                    objectName: "editCover"
+                    shown: coverHover.hovered
+                    radius: Theme.radiusMd
                     onClicked: root.app.choosePlaylistCover({ kind: "spotify", id: root.playlistId, name: root.info.name })
                 }
             }
@@ -159,7 +153,7 @@ Item {
                             id: pageMenu
                             VMenuItem { text: qsTr("Sync with Spotify…"); iconName: "sync"; onTriggered: root.app.openSpotify() }
                             VMenuItem { text: qsTr("Open in Spotify"); iconName: "external"; enabled: root.playlistId !== "liked"
-                                        onTriggered: Qt.openUrlExternally("https://open.spotify.com/playlist/" + root.playlistId) }
+                                        onTriggered: { root.app.player.pause(); Qt.openUrlExternally("https://open.spotify.com/playlist/" + root.playlistId) } }
                             VMenuSeparator {}
                             VMenuItem { text: qsTr("Remove this import"); iconName: "close"
                                         onTriggered: { root.library.removeSpotifyPlaylist(root.playlistId); root.app.openLibrary("music:playlists") } }
@@ -304,7 +298,7 @@ Item {
                         leftPadding: 10; rightPadding: 10
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Play in Spotify (the app or the web player)")
-                        onClicked: Qt.openUrlExternally(root.app.spotify.spotifyTrackUrl(row.modelData.id))
+                        onClicked: { root.app.player.pause(); Qt.openUrlExternally(root.app.spotify.spotifyTrackUrl(row.modelData.id)) }   // one song at a time
                     }
                     VButton {
                         visible: row.missing
@@ -314,7 +308,7 @@ Item {
                         leftPadding: 10; rightPadding: 10
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Search for it in YouTube Music")
-                        onClicked: Qt.openUrlExternally(root.app.spotify.youTubeMusicSearchUrl(row.modelData.artist, row.modelData.title))
+                        onClicked: { root.app.player.pause(); Qt.openUrlExternally(root.app.spotify.youTubeMusicSearchUrl(row.modelData.artist, row.modelData.title)) }
                     }
                     IconButton {
                         visible: row.missing

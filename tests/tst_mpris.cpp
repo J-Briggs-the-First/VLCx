@@ -3,6 +3,7 @@
 
 #include "engine/VlcPlayer.h"
 #include "platform/Mpris.h"
+#include "platform/SingleInstance.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -23,6 +24,16 @@ public:
 public slots:
     void propertiesChanged(const QString &, const QVariantMap &changed, const QStringList &) { changes.append(changed); }
     void seeked(qlonglong us) { seeks.append(us); }
+};
+
+// Another media player on the desktop (say, Spotify), on its own bus connection.
+class OtherPlayer : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.mpris.MediaPlayer2.Player")
+public:
+    int pauses = 0;
+public slots:
+    void Pause() { ++pauses; }
 };
 
 class TestMpris : public QObject {
@@ -136,6 +147,73 @@ private slots:
         mpris.setEnabled(false);
         QVERIFY(!mpris.registered());
         QVERIFY(!bus.interface()->isServiceRegistered(svc).value());
+    }
+
+    // One player at a time: VLCx pauses the others when it plays, and pauses when another starts.
+    void onePlayerAtATime()
+    {
+        QDBusConnection other = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("other-player"));
+        QVERIFY(other.isConnected());
+        OtherPlayer spotify;
+        QVERIFY(other.registerObject(QStringLiteral("/org/mpris/MediaPlayer2"), &spotify, QDBusConnection::ExportAllSlots));
+        QVERIFY(other.registerService(QStringLiteral("org.mpris.MediaPlayer2.spotify")));
+
+        VlcPlayer player;
+        Mpris mpris;
+        mpris.setPlayer(&player);
+        mpris.componentComplete();
+        QVERIFY(mpris.exclusive());
+        QSignalSpy pausedFor(&mpris, &Mpris::pausedForOtherPlayer);
+
+        player.openUrls({ QUrl::fromLocalFile(m_clip) });
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(spotify.pauses, 1, 3000);   // VLCx started: the other one was asked to pause
+
+        auto startOther = [&other] {
+            QDBusMessage changed = QDBusMessage::createSignal(QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                              QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("PropertiesChanged"));
+            changed << QStringLiteral("org.mpris.MediaPlayer2.Player")
+                    << QVariantMap { { QStringLiteral("PlaybackStatus"), QStringLiteral("Playing") } } << QStringList();
+            QVERIFY(other.send(changed));
+        };
+        startOther();   // the other one started: VLCx pauses
+        QTRY_VERIFY_WITH_TIMEOUT(!player.playing(), 5000);
+        QCOMPARE(pausedFor.count(), 1);
+        QCOMPARE(pausedFor.at(0).at(0).toString(), QStringLiteral("spotify"));
+
+        // Switched off: neither happens.
+        mpris.setExclusive(false);
+        player.togglePause();
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 5000);
+        startOther();
+        QTest::qWait(500);
+        QVERIFY(player.playing());
+        QCOMPARE(spotify.pauses, 1);
+        player.stop();
+
+        other.unregisterService(QStringLiteral("org.mpris.MediaPlayer2.spotify"));
+        QDBusConnection::disconnectFromBus(QStringLiteral("other-player"));
+    }
+
+    // One window: a second launch hands its files to the open VLCx instead of playing them itself.
+    void oneWindow()
+    {
+        VlcPlayer player;
+        SingleInstance first;
+        QVERIFY(first.claim());
+        first.setTargets(&player, nullptr);
+        {   // a second VLCx (its own bus connection) can't take the name
+            QDBusConnection second = QDBusConnection::connectToBus(QDBusConnection::SessionBus, QStringLiteral("second-vlcx"));
+            QVERIFY(!second.registerService(QString::fromLatin1(SingleInstance::kService)));
+        }
+        QDBusConnection::disconnectFromBus(QStringLiteral("second-vlcx"));
+        QVERIFY(SingleInstance::handOver({ QUrl::fromLocalFile(m_clip) }));
+        QTRY_COMPARE_WITH_TIMEOUT(player.queueCount(), 1, 3000);
+        QCOMPARE(player.currentUrl(), QUrl::fromLocalFile(m_clip));
+        QTRY_VERIFY_WITH_TIMEOUT(player.playing(), 10000);
+        player.stop();
+        QDBusConnection::sessionBus().unregisterService(QString::fromLatin1(SingleInstance::kService));
+        QVERIFY(!SingleInstance::handOver({}));   // nobody holds it any more
     }
 };
 

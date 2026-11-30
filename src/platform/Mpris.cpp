@@ -4,6 +4,8 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusArgument>
 
 #include <algorithm>
 
@@ -30,6 +32,73 @@ void Mpris::componentComplete()
     m_complete = true;
     if (m_enabled)
         registerService();
+    watchOtherPlayers(m_exclusive);
+}
+
+void Mpris::setExclusive(bool on)
+{
+    if (on == m_exclusive)
+        return;
+    m_exclusive = on;
+    if (m_complete)
+        watchOtherPlayers(on);
+    emit exclusiveChanged();
+}
+
+int Mpris::pauseOtherPlayers()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface())
+        return 0;
+    const QString self = bus.baseService();
+    int asked = 0;
+    const QStringList names = bus.interface()->registeredServiceNames().value();
+    for (const QString &name : names) {
+        if (!name.startsWith(kRoot + QLatin1Char('.')) || bus.interface()->serviceOwner(name).value() == self)
+            continue;
+        bus.asyncCall(QDBusMessage::createMethodCall(name, QString::fromLatin1(kPath), kPlayer, QStringLiteral("Pause")));
+        ++asked;
+    }
+    return asked;
+}
+
+// Another player's PropertiesChanged: if it started playing while VLCx plays, VLCx pauses.
+void Mpris::watchOtherPlayers(bool on)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (on == m_watching || !bus.isConnected())
+        return;
+    const QString props = QStringLiteral("org.freedesktop.DBus.Properties");
+    if (on)
+        m_watching = bus.connect(QString(), QString::fromLatin1(kPath), props, QStringLiteral("PropertiesChanged"), this,
+                                 SLOT(otherPlayerChanged(QDBusMessage)));
+    else
+        m_watching = !bus.disconnect(QString(), QString::fromLatin1(kPath), props, QStringLiteral("PropertiesChanged"), this,
+                                     SLOT(otherPlayerChanged(QDBusMessage)));
+}
+
+void Mpris::otherPlayerChanged(const QDBusMessage &message)
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!m_exclusive || !m_player || !m_player->playing() || message.service() == bus.baseService())
+        return;
+    const QList<QVariant> args = message.arguments();
+    if (args.size() < 2 || args.at(0).toString() != kPlayer)
+        return;
+    const QVariantMap changed = qdbus_cast<QVariantMap>(args.at(1));
+    if (changed.value(QStringLiteral("PlaybackStatus")).toString() != QLatin1String("Playing"))
+        return;
+    // Which player: the well-known MPRIS name its owner holds, for the message ("Spotify").
+    QString name = message.service();
+    const QStringList names = bus.interface() ? bus.interface()->registeredServiceNames().value() : QStringList();
+    for (const QString &n : names) {
+        if (n.startsWith(kRoot + QLatin1Char('.')) && bus.interface()->serviceOwner(n).value() == message.service()) {
+            name = n.mid(kRoot.size() + 1).section(QLatin1Char('.'), 0, 0);
+            break;
+        }
+    }
+    m_player->pause();
+    emit pausedForOtherPlayer(name);
 }
 
 void Mpris::setPlayer(VlcPlayer *p)
@@ -125,6 +194,8 @@ void Mpris::connectPlayer()
     VlcPlayer *p = m_player;
     connect(p, &VlcPlayer::playingChanged, this, [this] {
         announce(kPlayer, { { QStringLiteral("PlaybackStatus"), playbackStatus() } });
+        if (m_exclusive && m_player->playing())
+            pauseOtherPlayers();
     });
     auto metaChanged = [this] {
         const QVariantMap meta = metadata();

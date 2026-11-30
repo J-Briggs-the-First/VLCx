@@ -3,6 +3,7 @@
 
 #include "dev/UiScript.h"
 #include "engine/VlcPlayer.h"
+#include "platform/SingleInstance.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -137,11 +138,28 @@ int main(int argc, char *argv[])
         QStringLiteral("Control the running VLCx, then exit: play, pause, play-pause, stop, next, previous, volume-up, volume-down, "
                        "mute, jump (seconds, e.g. --remote jump -- -10), bookmark, fullscreen, screenshot, raise, quit, info."),
         QStringLiteral("command"));
+    const QCommandLineOption newInstanceOption(QStringLiteral("new-instance"),
+        QStringLiteral("Start a separate VLCx even if one is open (normally the files go to the open window)."));
     parser.addOptions({ grabOption, grabAfterOption, quitAfterOption, pausedOption, panelOption, addToLibraryOption, musicOption,
-                        uiScriptOption, uiOutOption, uiDemoOption, uiFormatOption, remoteOption });
+                        uiScriptOption, uiOutOption, uiDemoOption, uiFormatOption, remoteOption, newInstanceOption });
     parser.process(app);
     if (parser.isSet(remoteOption))
         return remoteCommand(parser.value(remoteOption), parser.positionalArguments());
+
+    // Media from the command line ("Open with", the menu, a terminal).
+    QList<QUrl> urls;
+    for (const QString &arg : parser.positionalArguments())
+        urls.append(QUrl::fromUserInput(arg, QDir::currentPath(), QUrl::AssumeLocalFile));
+
+    // One window: if VLCx is already open, it plays these and comes to the front; this process ends.
+    // Checks and screenshots always run on their own.
+    const bool devRun = parser.isSet(uiScriptOption) || parser.isSet(grabOption) || parser.isSet(quitAfterOption);
+    SingleInstance instance;
+    if (!devRun && !parser.isSet(newInstanceOption) && !instance.claim()) {
+        if (SingleInstance::handOver(urls))
+            return 0;
+        // The other one didn't answer (stuck or closing): run on our own.
+    }
 
     g_previousHandler = qInstallMessageHandler(messageHandler);
 
@@ -159,10 +177,9 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 1;
 
+    instance.setTargets(&player, qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()));
+
     // Open media only after QML (and its VideoSurface) exists, so video callbacks are in place.
-    QList<QUrl> urls;
-    for (const QString &arg : parser.positionalArguments())
-        urls.append(QUrl::fromUserInput(arg, QDir::currentPath(), QUrl::AssumeLocalFile));
     if (parser.isSet(pausedOption)) {
         auto connection = std::make_shared<QMetaObject::Connection>();
         *connection = QObject::connect(&player, &VlcPlayer::playingChanged, &player, [&player, connection] {

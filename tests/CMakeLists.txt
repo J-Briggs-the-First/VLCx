@@ -37,6 +37,7 @@ set(VLCX_TESTED_SOURCES
     ${PROJECT_SOURCE_DIR}/src/visual/BlueFire.h ${PROJECT_SOURCE_DIR}/src/visual/BlueFire.cpp
     ${PROJECT_SOURCE_DIR}/src/visual/OtherWorld.h ${PROJECT_SOURCE_DIR}/src/visual/OtherWorld.cpp
     ${PROJECT_SOURCE_DIR}/src/platform/Mpris.h ${PROJECT_SOURCE_DIR}/src/platform/Mpris.cpp
+    ${PROJECT_SOURCE_DIR}/src/platform/SingleInstance.h ${PROJECT_SOURCE_DIR}/src/platform/SingleInstance.cpp
 )
 find_package(Qt6 REQUIRED COMPONENTS DBus Gui Network Quick Sql)
 

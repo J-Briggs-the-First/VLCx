@@ -115,6 +115,10 @@ click 1104 22
 wait 800
 expect sidebar.tab === "audio"
 shot 12-sidebar-audio-eq
+# The 30 s clip may be near its end by now on a slow machine, and the next item starts with no delay: rewind first.
+eval player.jump(-player.time)
+wait 300
+expect player.currentUrl.toString().endsWith("multi.mkv")
 key H
 key H
 wait 700
@@ -465,10 +469,15 @@ eval closeLibrary()
 wait 2500
 expect !libraryOpen
 shot 48-now-playing-aurora
+# The visualisation menu (top right): Aurora, Another world, None, and the blue fire on the bar
+click 1215 65
+wait 700
+shot 49-visualisation-menu
 # Another world: the scene fills the screen; the cover steps aside
-eval AppSettings.set("interface_scene", "world")
+click 1150 145
 wait 2500
-shot 49-now-playing-other-world
+expect scene === "world"
+shot 50-now-playing-other-world
 eval AppSettings.set("interface_scene", "aurora")
 key Esc
 wait 600
@@ -479,7 +488,7 @@ eval AppSettings.set("interface_blueFire", true)
 wait 1500
 expect blueFire.visible
 expect blueFire.running
-shot 50-blue-fire-bar
+shot 51-blue-fire-bar
 eval AppSettings.set("interface_blueFire", false)
 wait 300
 expect !blueFire.visible
@@ -492,9 +501,19 @@ eval library.moveSpotifyPlaylist("roadtrip", 0)
 expect library.spotifyPlaylists()[0].id === "roadtrip"
 eval libraryView.go("music:playlists")
 wait 900
+# Pointing at a tile's cover: a round ✎ in the middle changes the cover
+move 328 267
+wait 600
+shot 52-tile-change-cover
+click 328 267
+wait 700
+expect coverDialog.opened
+key Esc
+wait 400
+expect !coverDialog.opened
 rclick 330 300
 wait 600
-shot 51-playlist-tile-menu
+shot 53-playlist-tile-menu
 key Esc
 wait 300
 # The cover dialog: the VLCx cover and Spotify's, side by side and independent
@@ -502,7 +521,7 @@ eval choosePlaylistCover({ kind: "spotify", id: "roadtrip", name: "Road Trip 202
 wait 700
 expect coverDialog.opened
 expect coverDialog.spotify
-shot 52-cover-dialog
+shot 54-cover-dialog
 key Esc
 wait 400
 expect !coverDialog.opened
@@ -513,7 +532,18 @@ wait 900
 expect library.browse("music:liked").length === 1
 eval libraryView.go("music:album:The Seek Bars\tNight Drive")
 wait 1500
-shot 53-music-album
+shot 55-music-album
+# The playlist page's big cover: pointing at it shows "Change cover" in the middle
+eval libraryView.go("music:spotify:roadtrip")
+wait 1200
+move 315 218
+wait 600
+shot 56-header-change-cover
+click 315 218
+wait 700
+expect coverDialog.opened
+key Esc
+wait 400
 eval openLibrary("")
 key Esc
 wait 400

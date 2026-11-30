@@ -11,10 +11,15 @@
 //    Jump(seconds), Bookmark, ToggleFullscreen, Screenshot, and Info() with what's playing.
 //    `vlcx --remote <command>` calls these from a terminal.
 //
+// 3. One player at a time (`exclusive`, Settings → General → Desktop, on by default): when VLCx starts
+//    playing it asks every other MPRIS player on the desktop (Spotify, a browser, …) to pause, and when
+//    another one starts playing, VLCx pauses. Two songs never play over each other.
+//
 // Created from QML (Main.qml) with the player; commands that need the window (fullscreen, raise,
 // screenshot, bookmark) are signals Main.qml answers.
 
 #include <QDBusAbstractAdaptor>
+#include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QObject>
 #include <QPointer>
@@ -35,6 +40,7 @@ class Mpris : public QObject, public QQmlParserStatus {
     Q_PROPERTY(bool registered READ registered NOTIFY registeredChanged)
     Q_PROPERTY(QString artUrl READ artUrl WRITE setArtUrl NOTIFY artUrlChanged)   // cover when the file has none
     Q_PROPERTY(bool fullscreen READ fullscreen WRITE setFullscreen NOTIFY fullscreenChanged)
+    Q_PROPERTY(bool exclusive READ exclusive WRITE setExclusive NOTIFY exclusiveChanged)
 
 public:
     explicit Mpris(QObject *parent = nullptr);
@@ -50,6 +56,11 @@ public:
     bool fullscreen() const { return m_fullscreen; }
     void setFullscreen(bool on);
     QString serviceName() const { return m_service; }
+    bool exclusive() const { return m_exclusive; }
+    void setExclusive(bool on);
+
+    // Asks every other MPRIS player on the session bus to pause (asynchronous; returns how many were asked).
+    Q_INVOKABLE int pauseOtherPlayers();
 
     void classBegin() override {}
     void componentComplete() override;
@@ -70,6 +81,8 @@ signals:
     void registeredChanged();
     void artUrlChanged();
     void fullscreenChanged();
+    void exclusiveChanged();
+    void pausedForOtherPlayer(const QString &name);   // VLCx paused because another player started
     // For Main.qml: things that need the window.
     void raiseRequested();
     void quitRequested();
@@ -81,6 +94,10 @@ private:
     void unregisterService();
     void announce(const QString &interface, const QVariantMap &changed);
     void connectPlayer();
+    void watchOtherPlayers(bool on);
+private slots:
+    void otherPlayerChanged(const QDBusMessage &message);
+private:
 
     QPointer<VlcPlayer> m_player;
     bool m_enabled = true;
@@ -88,6 +105,8 @@ private:
     QString m_service;
     QString m_artUrl;
     bool m_fullscreen = false;
+    bool m_exclusive = true;
+    bool m_watching = false;
     QVariantMap m_lastMeta;
 };
 
