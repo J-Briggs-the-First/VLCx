@@ -23,7 +23,7 @@ echo "== Packaging"
 rm -rf "$DIST/_CPack_Packages"
 DEB="$(ls -t "$DIST"/vlcx_*.deb | head -1)"
 echo
-dpkg-deb --info "$DEB" | sed -n '/Package:/,/Description:/p'
+for f in Package Version Architecture Depends Recommends Installed-Size; do echo "$f: $(dpkg-deb --field "$DEB" "$f")"; done
 echo
 echo "Done: $DEB"
 echo "Install it with:  sudo apt install $DEB"
